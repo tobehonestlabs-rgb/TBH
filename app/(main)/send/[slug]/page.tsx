@@ -300,9 +300,10 @@ export default function SendMessagePage() {
         if (message.trim()) sessionStorage.setItem('tbh_ghost_draft_msg', message.trim())
       }
 
-      const baseOrigin = typeof window !== 'undefined' && window.location.origin.includes('localhost')
-        ? window.location.origin
-        : 'https://tbht.link'
+      // Come back to the exact same site (tbht.link or www.tbht.link). The Google sign-in
+      // secret (PKCE verifier) and the saved draft live in this browser for this site only,
+      // so returning to a different domain loses them and the visitor ends up on the landing page.
+      const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://tbht.link'
       const callbackUrl = new URL(`${baseOrigin}/auth/callback`)
       callbackUrl.searchParams.set('ghost', '1')
       callbackUrl.searchParams.set('slug', cleanSlug)

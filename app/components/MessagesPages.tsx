@@ -1219,6 +1219,10 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
         method: 'POST',
         body: JSON.stringify({ original_message_id: selectedMsg.message_id, sender_ip: selectedMsg.ip_address ?? null }),
       })
+      if (res.status === 403) {
+        setShowProScreen(true)
+        return
+      }
       const { conversation } = await res.json()
       if (!conversation?.id) return
 
