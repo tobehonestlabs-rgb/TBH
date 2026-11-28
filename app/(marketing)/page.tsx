@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
 import './landing.css'
 
 const A = '/assets'
@@ -162,22 +161,18 @@ function FloatingHeroPersonCard({
   )
 }
 
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.tbhonest.app'
+
 // ─── Android Button Component ─────────────────────────────────────────────────
 function AndroidButton({ dark = false }: { dark?: boolean }) {
-  const router = useRouter()
   return (
-    <button
+    <a
+      href={PLAY_STORE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
       className={`android-button ${dark ? 'android-button--dark' : ''}`}
-      onClick={() => {
-        const el = document.querySelector('#download')
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth' })
-        } else {
-          router.push('/sign-up')
-        }
-      }}
       aria-label="TBH on Android"
-      title="Download TBH on Android"
+      title="Download TBH on Google Play"
     >
       <img
         src={OBJ.android}
@@ -186,7 +181,7 @@ function AndroidButton({ dark = false }: { dark?: boolean }) {
       />
       <span>Android</span>
       <span className="button-arrow">↗</span>
-    </button>
+    </a>
   )
 }
 

@@ -55,7 +55,6 @@ export async function middleware(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  const path = request.nextUrl.pathname
 
   // Logged in users redirect from / or /sign-up to /home
   if (user && (path === '/' || path === '/sign-up')) {
