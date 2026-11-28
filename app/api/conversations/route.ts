@@ -22,6 +22,41 @@ async function getAuthenticatedUser(req: NextRequest) {
   return userData?.user ?? null
 }
 
+const FREE_CONVERSATION_LIMIT = 3
+
+/**
+ * Returns a 403 response when a free user already opened FREE_CONVERSATION_LIMIT
+ * conversations from anonymous messages, or null when the user may open a new one (premium users always may).
+ */
+async function checkConversationLimit(userId: string): Promise<NextResponse | null> {
+  const { data: profile } = await supabaseAdmin
+    .from('users_table')
+    .select('active_subscription, subscription_end')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  const isPremium = !!profile?.active_subscription &&
+    (!profile.subscription_end || new Date(profile.subscription_end).getTime() > Date.now())
+  if (isPremium) return null
+
+  const { count, error } = await supabaseAdmin
+    .from('conversations')
+    .select('id', { count: 'exact', head: true })
+    // Only conversations the user opened from an anonymous message they received count.
+    // Chats a web visitor started (participant_2, no original message) never count.
+    .eq('participant_1', userId)
+    .not('original_message_id', 'is', null)
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if ((count ?? 0) >= FREE_CONVERSATION_LIMIT) {
+    return NextResponse.json(
+      { error: 'free_conversation_limit', limit: FREE_CONVERSATION_LIMIT, count },
+      { status: 403 },
+    )
+  }
+  return null
+}
+
 export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser(req)
@@ -120,6 +155,9 @@ export async function POST(req: NextRequest) {
         },
       })
     }
+
+    const limitResponse = await checkConversationLimit(user.id)
+    if (limitResponse) return limitResponse
 
     const { data: created, error } = await supabaseAdmin
       .from('conversations')
