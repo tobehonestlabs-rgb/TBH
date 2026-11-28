@@ -5,137 +5,78 @@ import './landing.css'
 
 const A = '/assets'
 
-// ─── Motion & Decorative Assets (Exclusively from /assets/objects) ────────────
+// ─── Chrome objects (compressed WebP versions of the /assets/objects SVGs) ───
+// The original SVGs embed 1–3 MB PNGs each. These WebP exports are 15–60 KB
+// and look identical at the sizes used on this page.
 const OBJ = {
-  basketball: `${A}/objects/basketball.svg`,
-  paperPlane: `${A}/objects/paper-plane.svg`,
-  can: `${A}/objects/can.svg`,
-  crown: `${A}/objects/crown.svg`,
-  disk: `${A}/objects/disk.svg`,
-  earphones: `${A}/objects/earphones.svg`,
-  snap: `${A}/objects/snap_logo.svg`,
-  whatsapp: `${A}/objects/whatsapp_logo.svg`,
-  instagram: `${A}/objects/insta_logo.svg`,
+  basketball: `${A}/objects/basketball.webp`,
+  paperPlane: `${A}/objects/paper-plane.webp`,
+  can: `${A}/objects/can.webp`,
+  crown: `${A}/objects/crown.webp`,
+  disk: `${A}/objects/disk.webp`,
+  earphones: `${A}/objects/earphones.webp`,
+  snap: `${A}/objects/snap_logo.webp`,
+  whatsapp: `${A}/objects/whatsapp_logo.webp`,
+  instagram: `${A}/objects/insta_logo.webp`,
+  discord: `${A}/objects/discord.webp`,
   android: `${A}/objects/android.svg`,
 }
 
-// ─── Floating People Configuration (from /assets/people) ──────────────────────
-// Anna (top-left), Helton (bottom-left), Ella (top-right), Yvann (mid-right), Lucie (bottom-right)
+// ─── Floating people (from /assets/people) ────────────────────────────────────
 const PEOPLE = [
-  {
-    id: 'anna',
-    name: 'Anna',
-    src: `${A}/people/Annasthasie.png`,
-    className: 'person-anna',
-    baseRot: -6,
-    animDelay: 0,
-    maxRadius: 36,
-  },
-  {
-    id: 'helton',
-    name: 'Helton',
-    src: `${A}/people/Helton.png`,
-    className: 'person-helton',
-    baseRot: 5,
-    animDelay: 1.2,
-    maxRadius: 34,
-  },
-  {
-    id: 'ella',
-    name: 'Ella',
-    src: `${A}/people/Ella.png`,
-    className: 'person-ella',
-    baseRot: 7,
-    animDelay: 0.6,
-    maxRadius: 38,
-  },
-  {
-    id: 'yvhann',
-    name: 'Yvann',
-    src: `${A}/people/Yvhann.png`,
-    className: 'person-yvhann',
-    baseRot: -5,
-    animDelay: 1.8,
-    maxRadius: 35,
-  },
-  {
-    id: 'lucie',
-    name: 'Lucie',
-    src: `${A}/people/Lucie.png`,
-    className: 'person-lucie',
-    baseRot: 4,
-    animDelay: 0.9,
-    maxRadius: 32,
-  },
+  { id: 'anna', name: 'Anna', src: `${A}/people/Annasthasie.webp`, className: 'person-anna', baseRot: -8, animDelay: 0, maxRadius: 30 },
+  { id: 'helton', name: 'Helton', src: `${A}/people/Helton.webp`, className: 'person-helton', baseRot: 6, animDelay: 1.2, maxRadius: 28 },
+  { id: 'ella', name: 'Ella', src: `${A}/people/Ella.webp`, className: 'person-ella', baseRot: 7, animDelay: 0.6, maxRadius: 32 },
+  { id: 'yvhann', name: 'Yvann', src: `${A}/people/Yvhann.webp`, className: 'person-yvhann', baseRot: -5, animDelay: 1.8, maxRadius: 28 },
+  { id: 'lucie', name: 'Lucie', src: `${A}/people/Lucie.webp`, className: 'person-lucie', baseRot: 4, animDelay: 0.9, maxRadius: 26 },
 ]
 
-// ─── Interactive Floating Person Card Component ───────────────────────────────
-function FloatingHeroPersonCard({
-  person,
-}: {
-  person: typeof PEOPLE[0]
-}) {
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.tbhonest.app'
+
+// ─── Interactive floating person card (cursor-following on desktop) ───────────
+function FloatingHeroPersonCard({ person }: { person: (typeof PEOPLE)[0] }) {
   const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    // Check if fine pointer device (PC mouse / trackpad)
-    if (typeof window === 'undefined' || window.matchMedia('(pointer: coarse)').matches) {
-      return
-    }
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: coarse)').matches) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     let animId: number
-    let targetX = 0
-    let targetY = 0
-    let currentX = 0
-    let currentY = 0
-    let currentTiltX = 0
-    let currentTiltY = 0
-    let targetTiltX = 0
-    let targetTiltY = 0
-    let currentRotZ = person.baseRot
-    let targetRotZ = person.baseRot
+    let targetX = 0, targetY = 0, currentX = 0, currentY = 0
+    let currentTiltX = 0, currentTiltY = 0, targetTiltX = 0, targetTiltY = 0
+    let currentRotZ = person.baseRot, targetRotZ = person.baseRot
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!cardRef.current) return
       const rect = cardRef.current.getBoundingClientRect()
-      const centerX = rect.left + rect.width / 2
-      const centerY = rect.top + rect.height / 2
-
-      const deltaX = e.clientX - centerX
-      const deltaY = e.clientY - centerY
+      const deltaX = e.clientX - (rect.left + rect.width / 2)
+      const deltaY = e.clientY - (rect.top + rect.height / 2)
       const dist = Math.hypot(deltaX, deltaY)
-
       if (dist > 0) {
         const angle = Math.atan2(deltaY, deltaX)
-        // Constrained circular orbit: displacement vector strictly clamped within maxRadius
-        const effectiveRadius = Math.min(person.maxRadius, dist * 0.09)
-        targetX = Math.cos(angle) * effectiveRadius
-        targetY = Math.sin(angle) * effectiveRadius
-
-        // 3D Pointing effect toward the cursor (tilts face toward pointer)
-        targetTiltX = -(targetY / person.maxRadius) * 16
-        targetTiltY = (targetX / person.maxRadius) * 16
+        const r = Math.min(person.maxRadius, dist * 0.08)
+        targetX = Math.cos(angle) * r
+        targetY = Math.sin(angle) * r
+        targetTiltX = -(targetY / person.maxRadius) * 14
+        targetTiltY = (targetX / person.maxRadius) * 14
         targetRotZ = person.baseRot + (targetX / person.maxRadius) * 4
       }
     }
 
     const render = () => {
-      // Smooth lerp for fluid, jitter-free 60/120fps motion
-      currentX += (targetX - currentX) * 0.12
-      currentY += (targetY - currentY) * 0.12
-      currentTiltX += (targetTiltX - currentTiltX) * 0.12
-      currentTiltY += (targetTiltY - currentTiltY) * 0.12
-      currentRotZ += (targetRotZ - currentRotZ) * 0.12
-
+      currentX += (targetX - currentX) * 0.1
+      currentY += (targetY - currentY) * 0.1
+      currentTiltX += (targetTiltX - currentTiltX) * 0.1
+      currentTiltY += (targetTiltY - currentTiltY) * 0.1
+      currentRotZ += (targetRotZ - currentRotZ) * 0.1
       if (cardRef.current) {
-        cardRef.current.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0px) rotateX(${currentTiltX.toFixed(2)}deg) rotateY(${currentTiltY.toFixed(2)}deg) rotateZ(${currentRotZ.toFixed(2)}deg)`
+        cardRef.current.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0) rotateX(${currentTiltX.toFixed(2)}deg) rotateY(${currentTiltY.toFixed(2)}deg) rotateZ(${currentRotZ.toFixed(2)}deg)`
       }
       animId = requestAnimationFrame(render)
     }
 
     window.addEventListener('mousemove', handleMouseMove, { passive: true })
     animId = requestAnimationFrame(render)
-
     return () => {
       window.removeEventListener('mousemove', handleMouseMove)
       cancelAnimationFrame(animId)
@@ -143,84 +84,96 @@ function FloatingHeroPersonCard({
   }, [person])
 
   return (
-    <div
-      className={`hero-person-wrapper ${person.className} floating`}
-      style={{ animationDelay: `${person.animDelay}s` }}
-    >
-      <div
-        ref={cardRef}
-        className="hero-person-card"
-        style={{
-          transform: `rotateZ(${person.baseRot}deg)`,
-        }}
-        title={person.name}
-      >
-        <img src={person.src} alt={person.name} />
+    <div className={`hero-person ${person.className} floating`} style={{ animationDelay: `${person.animDelay}s` }}>
+      <div ref={cardRef} className="hero-person-card" style={{ transform: `rotateZ(${person.baseRot}deg)` }} title={person.name}>
+        <img src={person.src} alt={person.name} width={239} height={330} decoding="async" />
+        <span className="hero-person-tag">@{person.name.toLowerCase()}</span>
       </div>
     </div>
   )
 }
 
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.tbhonest.app'
-
-// ─── Android Button Component ─────────────────────────────────────────────────
-function AndroidButton({ dark = false }: { dark?: boolean }) {
+// ─── Android download button ──────────────────────────────────────────────────
+// "chrome" = silver gradient with dark text, "dark" = black with white text.
+// Text colour is set with high specificity so parent link styles can't override it.
+function AndroidButton({ variant = 'chrome', size = 'md' }: { variant?: 'chrome' | 'dark'; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <a
       href={PLAY_STORE_URL}
       target="_blank"
       rel="noopener noreferrer"
-      className={`android-button ${dark ? 'android-button--dark' : ''}`}
-      aria-label="TBH on Android"
-      title="Download TBH on Google Play"
+      className={`btn btn--${variant} btn--${size}`}
+      aria-label="Get TBH on Google Play for Android"
     >
-      <img
-        src={OBJ.android}
-        alt="Android"
-        className="android-btn-icon"
-      />
-      <span>Android</span>
-      <span className="button-arrow">↗</span>
+      <img src={OBJ.android} alt="" className="btn-icon" width={20} height={20} />
+      <span className="btn-label">
+        {size === 'lg' && <small>GET IT ON</small>}
+        <span>{size === 'lg' ? 'Google Play' : 'Get the Android app'}</span>
+      </span>
+      {size !== 'lg' && <span className="btn-arrow" aria-hidden="true">↗</span>}
     </a>
   )
 }
 
-function Label({
-  children,
-  light = false,
-}: {
-  children: React.ReactNode
-  light?: boolean
-}) {
+function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
-    <p className={`eyebrow ${light ? 'eyebrow--light' : ''}`}>{children}</p>
+    <p className="eyebrow">
+      <span className="eyebrow-dot" aria-hidden="true" />
+      {children}
+    </p>
   )
 }
 
-// ─── Main Landing Page Component ──────────────────────────────────────────────
+// Decorative image helper: lazy, async, no alt text
+function Deco({ src, className }: { src: string; className: string }) {
+  return <img className={`deco ${className}`} src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+}
+
+const STEPS = [
+  { n: '01', title: 'Put your link out there.', text: 'Get your TBH link and drop it in your story, your bio, or a group chat.', img: OBJ.paperPlane },
+  { n: '02', title: 'Let the messages in.', text: 'People open your link and send you anonymous messages. They land in your inbox.', img: OBJ.crown },
+  { n: '03', title: 'Keep the chat going.', text: 'Reply and chat anonymously. A little curiosity can turn into a real conversation.', img: OBJ.earphones },
+]
+
+const MARQUEE = ['Compliments', 'Confessions', 'Questions', 'Hot takes', 'Secret crushes', 'Real talk']
+
+// ─── Main landing page ────────────────────────────────────────────────────────
 export default function LandingPage() {
   const [copied, setCopied] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
   // Recover from OAuth redirects that land on root
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const search = window.location.search
-      const hash = window.location.hash
-      if (search.includes('code=') || hash.includes('access_token=') || search.includes('error=')) {
-        window.location.href = `/auth/callback${search}${hash}`
-      }
+    const { search, hash } = window.location
+    if (search.includes('code=') || hash.includes('access_token=') || search.includes('error=')) {
+      window.location.href = `/auth/callback${search}${hash}`
     }
   }, [])
 
-  // Track scroll position to drop the navbar down gracefully
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 40)
-    }
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    handleScroll()
-    return () => window.removeEventListener('scroll', handleScroll)
+    const onScroll = () => setScrolled(window.scrollY > 24)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // Reveal-on-scroll
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>('.reveal'))
+    if (!('IntersectionObserver' in window)) return
+    // Only hide content once JS is running, so the page never stays blank.
+    document.querySelector('.landing-main')?.classList.add('reveal-ready')
+    const io = new IntersectionObserver(
+      entries => entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible')
+          io.unobserve(entry.target)
+        }
+      }),
+      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' },
+    )
+    els.forEach(el => io.observe(el))
+    return () => io.disconnect()
   }, [])
 
   const copyLink = async () => {
@@ -235,273 +188,211 @@ export default function LandingPage() {
 
   return (
     <main className="landing-main">
-      {/* ── Fixed Sticky Navigation (Drops down on scroll) ─────────────── */}
+      {/* ── Navigation ─────────────────────────────────────────────── */}
       <header className={`nav-wrapper ${scrolled ? 'nav-wrapper--scrolled' : ''}`}>
         <nav className="nav shell" aria-label="Main navigation">
-          <a href="#top" aria-label="TBH home">
-            <img
-              className="logo--light"
-              src={`${A}/TBH_Simple_Logo.svg`}
-              alt="TBH"
-              style={{ filter: 'invert(1)' }}
-            />
+          <a href="#top" className="nav-logo" aria-label="TBH home">
+            <img src={`${A}/TBH_Simple_Logo.svg`} alt="TBH" width={84} height={30} />
           </a>
           <div className="nav-links">
             <a href="#how">How it works</a>
             <a href="#app">The app</a>
+            <a href="#safety">Safety</a>
           </div>
-          <AndroidButton />
+          <AndroidButton size="sm" />
         </nav>
       </header>
 
-      {/* ── 1. HERO SECTION ──────────────────────────────────────────── */}
+      {/* ── 1. Hero ────────────────────────────────────────────────── */}
       <section className="hero" id="top">
-        <div className="hero-content shell">
-          {/* Floating People Cards in Hero (PC cursor constrained orbit) */}
-          <div className="hero-people-layer">
-            {PEOPLE.map(person => (
-              <FloatingHeroPersonCard key={person.id} person={person} />
-            ))}
-          </div>
-
-          <div className="hero-copy">
-            <Label light>LESS OVERTHINKING. MORE HONESTY.</Label>
-            <h1>
-              Your link.
-              <br />
-              Their thoughts.
-              <br />
-              Real talk.
-            </h1>
-            <p className="hero-intro">
-              Share your anonymous link. Receive honest messages. Turn a reply
-              into a conversation.
-            </p>
-            <div className="hero-actions">
-              <AndroidButton />
-              <a href="#how">See how it works ↓</a>
-            </div>
-          </div>
-
-          <div className="hero-stage" aria-label="TBH Hero Stage">
-            <div className="halo" />
-
-            {/* Motion Decorative Assets in Hero */}
-            <img
-              className="hero-ball floating"
-              src={OBJ.basketball}
-              alt=""
-            />
-            <img
-              className="hero-plane drifting"
-              src={OBJ.paperPlane}
-              alt=""
-            />
-            <img
-              className="hero-crown floating"
-              src={OBJ.crown}
-              alt=""
-            />
-            <img
-              className="hero-earphones drifting"
-              src={OBJ.earphones}
-              alt=""
-            />
-            <img
-              className="hero-disk rotating"
-              src={OBJ.disk}
-              alt=""
-            />
-          </div>
+        <div className="hero-bg" aria-hidden="true">
+          <div className="hero-grid" />
+          <div className="hero-spot" />
         </div>
 
-        {/* ── Second Title (Positioned between Helton on left & Lucie on right) ── */}
-        <div className="hero-second-title shell">
-          <div className="hero-second-title-text">
-            <Label light>01 / START THE CONVERSATION</Label>
-            <h2>To be honest, it starts with a link.</h2>
+        <div className="hero-people-layer">
+          {PEOPLE.map(person => (
+            <FloatingHeroPersonCard key={person.id} person={person} />
+          ))}
+        </div>
+
+        <img className="deco hero-ball floating" src={OBJ.basketball} alt="" aria-hidden="true" decoding="async" />
+        <img className="deco hero-crown drifting" src={OBJ.crown} alt="" aria-hidden="true" decoding="async" />
+        <img className="deco hero-plane drifting" src={OBJ.paperPlane} alt="" aria-hidden="true" decoding="async" />
+        <img className="deco hero-disk rotating" src={OBJ.disk} alt="" aria-hidden="true" decoding="async" />
+
+        <div className="hero-copy shell">
+          <span className="hero-badge">
+            <span className="hero-badge-pill">NEW</span>
+            Anonymous messages, now with chat
+          </span>
+          <h1 className="chrome-text">
+            Your link.
+            <br />
+            Their thoughts.
+            <br />
+            Real talk.
+          </h1>
+          <p className="hero-intro">
+            Share your anonymous link. Receive honest messages. Turn a reply into a real conversation.
+          </p>
+          <div className="hero-actions">
+            <AndroidButton size="md" />
+            <a href="#how" className="btn btn--ghost btn--md">
+              See how it works
+              <span className="btn-arrow" aria-hidden="true">↓</span>
+            </a>
           </div>
-          <div className="hero-second-steps">
-            <span>01&nbsp;&nbsp;Share</span>
-            <i>→</i>
-            <span>02&nbsp;&nbsp;Receive</span>
-            <i>→</i>
-            <span>03&nbsp;&nbsp;Chat</span>
+          <div className="hero-share-row" aria-label="Share on">
+            <span>Share it on</span>
+            <img src={OBJ.instagram} alt="Instagram" width={30} height={30} />
+            <img src={OBJ.snap} alt="Snapchat" width={30} height={30} />
+            <img src={OBJ.whatsapp} alt="WhatsApp" width={30} height={30} />
+            <img src={OBJ.discord} alt="Discord" width={30} height={30} />
           </div>
         </div>
       </section>
 
-      {/* ── 2. HOW IT WORKS SECTION ──────────────────────────────────── */}
-      <section className="how section-dark" id="how">
+      {/* ── Marquee ────────────────────────────────────────────────── */}
+      <div className="marquee" aria-hidden="true">
+        <div className="marquee-inner">
+          {[0, 1].map(k => (
+            <div className="marquee-group" key={k}>
+              {MARQUEE.map(word => (
+                <React.Fragment key={word}>
+                  <span>{word}</span>
+                  <i>✦</i>
+                </React.Fragment>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── 2. How it works ────────────────────────────────────────── */}
+      <section className="section how" id="how">
         <div className="shell">
-          <div className="section-intro">
-            <Label light>THE SHORT VERSION</Label>
-            <h2>Three steps. Zero big speeches.</h2>
+          <div className="section-head reveal">
+            <Eyebrow>HOW IT WORKS</Eyebrow>
+            <h2 className="chrome-text">Three steps. Zero big speeches.</h2>
           </div>
           <div className="steps">
-            {[
-              [
-                '01',
-                'Put your link out there.',
-                'Get your TBH link and share it in your story, your bio, or a chat.',
-              ],
-              [
-                '02',
-                'Let the messages in.',
-                'People open your link and send you an anonymous message. Find their replies in your inbox.',
-              ],
-              [
-                '03',
-                'Keep the chat going.',
-                'Open a reply and chat. A little curiosity can turn into a real conversation.',
-              ],
-            ].map(([number, title, text]) => (
-              <article className="step" key={number}>
-                <span>{number}</span>
-                <h3>{title}</h3>
-                <p>{text}</p>
+            {STEPS.map((s, i) => (
+              <article className="step-card reveal" key={s.n} style={{ transitionDelay: `${i * 90}ms` }}>
+                <div className="step-top">
+                  <span className="step-num">{s.n}</span>
+                  <img src={s.img} alt="" aria-hidden="true" loading="lazy" decoding="async" className="step-img" />
+                </div>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
               </article>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── 3. STORY: SHARE YOUR LINK ────────────────────────────────── */}
-      <section className="story story--share" id="app">
+      {/* ── 3. Share your link ─────────────────────────────────────── */}
+      <section className="section story" id="app">
         <div className="shell story-grid">
-          <div className="story-copy story-copy--light">
-            <Label light>01 / YOUR LINK, YOUR INVITATION</Label>
-            <h2>
+          <div className="story-copy reveal">
+            <Eyebrow>01 / YOUR LINK, YOUR INVITATION</Eyebrow>
+            <h2 className="chrome-text">
               A small link.
               <br />A lot to say.
             </h2>
             <p>
-              Your TBH profile is the starting point. Share your
-              anonymous-message link wherever your people already are. Give them
-              a new way to say hello.
+              Your TBH profile is the starting point. Share your anonymous-message link wherever your people already
+              are, and give them a new way to say hello.
             </p>
-            <button className="link-pill" onClick={copyLink} aria-live="polite">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <button type="button" className="link-pill" onClick={copyLink} aria-live="polite">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                 <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
               </svg>
-              <span>tbht.link/send/…</span>
-              <small>{copied ? 'COPIED ✓' : 'YOUR TBH LINK'}</small>
+              <span className="link-pill-url">tbht.link/send/…</span>
+              <span className="link-pill-tag">{copied ? 'Copied ✓' : 'Copy'}</span>
             </button>
             <p className="microcopy">Your story. Your bio. Your group chat.</p>
           </div>
 
-          <div className="stage-share-composition">
-            <div className="share-central-card">
+          <div className="stage reveal">
+            <div className="stage-glow" aria-hidden="true" />
+            <div className="glass-card share-card">
               <div className="share-card-top">
-                <img src={PEOPLE[0].src} alt="Anna" className="share-avatar" />
+                <img src={PEOPLE[0].src} alt="Anna" className="share-avatar" loading="lazy" decoding="async" />
                 <div>
                   <h4>tbht.link/send/anna</h4>
                   <span>Ready for honest thoughts</span>
                 </div>
               </div>
               <div className="share-channels">
-                <div className="share-channel-pill">
-                  <img src={OBJ.instagram} alt="Instagram" />
-                  <span>Instagram Story & Bio</span>
-                </div>
-                <div className="share-channel-pill">
-                  <img src={OBJ.snap} alt="Snapchat" />
-                  <span>Snap Story</span>
-                </div>
-                <div className="share-channel-pill">
-                  <img src={OBJ.whatsapp} alt="WhatsApp" />
-                  <span>WhatsApp Status</span>
-                </div>
+                {[
+                  [OBJ.instagram, 'Instagram', 'Story & bio'],
+                  [OBJ.snap, 'Snapchat', 'Snap story'],
+                  [OBJ.whatsapp, 'WhatsApp', 'Status'],
+                ].map(([src, name, where]) => (
+                  <div className="share-channel" key={name}>
+                    <img src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+                    <span className="share-channel-name">{name}</span>
+                    <span className="share-channel-where">{where}</span>
+                  </div>
+                ))}
               </div>
             </div>
-
-            {/* Motion & Channel Decorative Badges */}
-            <img className="floating-can floating" src={OBJ.can} alt="" />
-            <img className="floating-instagram drifting" src={OBJ.instagram} alt="" />
-            <img className="floating-snap floating" src={OBJ.snap} alt="" />
-            <img className="floating-whatsapp drifting" src={OBJ.whatsapp} alt="" />
+            <Deco src={OBJ.can} className="stage-can floating" />
+            <Deco src={OBJ.instagram} className="stage-insta drifting" />
+            <Deco src={OBJ.snap} className="stage-snap floating" />
+            <Deco src={OBJ.whatsapp} className="stage-whatsapp drifting" />
           </div>
         </div>
       </section>
 
-      {/* ── 4. STORY: INBOX & CHATS ──────────────────────────────────── */}
-      <section className="story story--inbox">
+      {/* ── 4. Inbox ───────────────────────────────────────────────── */}
+      <section className="section story story--alt">
         <div className="shell story-grid story-grid--reverse">
-          <div className="stage-inbox-composition">
-            {/* Active Chat Cards Stack */}
-            <div className="inbox-card-stack">
-              <div className="inbox-chat-card card-top">
-                <div className="chat-card-meta">
-                  <div className="chat-user">
-                    <span className="anon-avatar">🤫</span>
-                    <span className="anon-name">Anonymous</span>
+          <div className="stage reveal">
+            <div className="stage-glow" aria-hidden="true" />
+            <div className="inbox-stack">
+              {[
+                ['🤫', '2m ago', ['I like you since we met', 'Ow really? And are we close?', "That's a secret 🤭"]],
+                ['✨', '14m ago', ["You're honestly the most iconic person in class", 'Haha wait, do I know you well?', 'More than you think 👀']],
+                ['🎲', '1h ago', ["Be honest, what's your biggest guilty pleasure?", 'Late night matcha and bad rom-coms 🍵', 'I knew it! 😂']],
+              ].map(([emoji, time, lines], i) => (
+                <div className={`glass-card inbox-card inbox-card--${i}`} key={time as string}>
+                  <div className="inbox-meta">
+                    <span className="inbox-user">
+                      <span className="inbox-avatar">{emoji}</span>
+                      Anonymous
+                    </span>
+                    <span className="inbox-time">{time}</span>
                   </div>
-                  <span className="chat-time">2m ago</span>
-                </div>
-                <div className="chat-preview-bubbles">
-                  <div className="bubble-snippet bubble-incoming">"I like you since we met"</div>
-                  <div className="bubble-snippet bubble-outgoing">"Ow really? And are we close?"</div>
-                  <div className="bubble-snippet bubble-incoming">"That's a secret 🤭"</div>
-                </div>
-              </div>
-
-              <div className="inbox-chat-card card-middle">
-                <div className="chat-card-meta">
-                  <div className="chat-user">
-                    <span className="anon-avatar">✨</span>
-                    <span className="anon-name">Anonymous</span>
+                  <div className="bubbles">
+                    {(lines as string[]).map((line, j) => (
+                      <div key={line} className={`bubble ${j % 2 ? 'bubble--out' : 'bubble--in'}`}>
+                        {line}
+                      </div>
+                    ))}
                   </div>
-                  <span className="chat-time">14m ago</span>
                 </div>
-                <div className="chat-preview-bubbles">
-                  <div className="bubble-snippet bubble-incoming">"You're honestly the most iconic person in class"</div>
-                  <div className="bubble-snippet bubble-outgoing">"Haha wait, do I know you well?"</div>
-                  <div className="bubble-snippet bubble-incoming">"More than you think 👀"</div>
-                </div>
-              </div>
-
-              <div className="inbox-chat-card card-bottom">
-                <div className="chat-card-meta">
-                  <div className="chat-user">
-                    <span className="anon-avatar">🎲</span>
-                    <span className="anon-name">Anonymous</span>
-                  </div>
-                  <span className="chat-time">1h ago</span>
-                </div>
-                <div className="chat-preview-bubbles">
-                  <div className="bubble-snippet bubble-incoming">"Be honest, what's your biggest guilty pleasure?"</div>
-                  <div className="bubble-snippet bubble-outgoing">"Late night matcha and bad rom-coms 🍵"</div>
-                  <div className="bubble-snippet bubble-incoming">"I knew it! 😂"</div>
-                </div>
-              </div>
+              ))}
             </div>
-
-            <img
-              className="inbox-ball-float floating"
-              src={OBJ.basketball}
-              alt=""
-            />
-            <img
-              className="inbox-crown-float drifting"
-              src={OBJ.crown}
-              alt=""
-            />
+            <Deco src={OBJ.basketball} className="stage-ball floating" />
+            <Deco src={OBJ.crown} className="stage-crown drifting" />
           </div>
 
-          <div className="story-copy">
-            <Label>02 / A LITTLE MYSTERY IN YOUR INBOX</Label>
-            <h2>
+          <div className="story-copy reveal">
+            <Eyebrow>02 / A LITTLE MYSTERY IN YOUR INBOX</Eyebrow>
+            <h2 className="chrome-text">
               The message is
               <br />
               just the beginning.
             </h2>
             <p>
-              A compliment. A confession. Something they’ve been meaning to ask.
-              Open your TBH inbox to see the anonymous chats waiting for you.
+              A compliment. A confession. Something they’ve been meaning to ask. Open your TBH inbox to see the
+              anonymous chats waiting for you.
             </p>
             <div className="feature-note">
-              <span>↳</span>
+              <span aria-hidden="true">↳</span>
               <div>
                 <h3>Read it. Then chat.</h3>
                 <p>Go from receiving a reply to an active anonymous conversation.</p>
@@ -511,88 +402,108 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── 5. STORY: CHAT ───────────────────────────────────────────── */}
-      <section className="story story--chat">
-        <div className="shell story-grid story-grid--chat">
-          <div className="story-copy">
-            <Label>03 / DON’T LEAVE IT AT HELLO</Label>
-            <h2>
+      {/* ── 5. Chat ────────────────────────────────────────────────── */}
+      <section className="section story">
+        <div className="shell story-grid">
+          <div className="story-copy reveal">
+            <Eyebrow>03 / DON’T LEAVE IT AT HELLO</Eyebrow>
+            <h2 className="chrome-text">
               Less “who’s this?”
               <br />
               More “tell me more.”
             </h2>
             <p>
-              TBH isn’t just a place to collect messages. Chat with your replies
-              and give a one-line thought somewhere to go.
+              TBH isn’t just a place to collect messages. Chat with your replies and give a one-line thought somewhere
+              to go.
             </p>
             <div className="journey">
               <span>A message</span>
-              <i>→</i>
+              <i aria-hidden="true">→</i>
               <span>Your reply</span>
-              <i>→</i>
+              <i aria-hidden="true">→</i>
               <span>A conversation</span>
             </div>
           </div>
 
-          <div className="chat-art-composition">
-            <div className="chat-bubbles-card floating">
-              <div className="chat-bubble chat-bubble--incoming">
-                <span className="bubble-sender">Anonymous</span>
-                <p>"I like you since we met"</p>
+          <div className="stage reveal">
+            <div className="stage-glow" aria-hidden="true" />
+            <div className="phone">
+              <div className="phone-notch" aria-hidden="true" />
+              <div className="phone-head">
+                <span className="phone-avatar">🤫</span>
+                <div>
+                  <strong>Anonymous</strong>
+                  <small>typing…</small>
+                </div>
               </div>
-              <div className="chat-bubble chat-bubble--outgoing">
-                <p>"Ow really? And are we close?"</p>
+              <div className="phone-body">
+                <div className="bubble bubble--in">I like you since we met</div>
+                <div className="bubble bubble--out">Ow really? And are we close?</div>
+                <div className="bubble bubble--in">That&apos;s a secret 🤭</div>
+                <div className="bubble bubble--out">Give me a hint at least 👀</div>
+                <div className="typing" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </div>
               </div>
-              <div className="chat-bubble chat-bubble--incoming">
-                <span className="bubble-sender">Anonymous</span>
-                <p>"That's a secret 🤭"</p>
+              <div className="phone-input">
+                <span>Message…</span>
+                <img src={OBJ.paperPlane} alt="" aria-hidden="true" loading="lazy" decoding="async" />
               </div>
             </div>
-
-            <img className="floating-disk rotating" src={OBJ.disk} alt="" />
-            <img className="floating-earphones drifting" src={OBJ.earphones} alt="" />
+            <Deco src={OBJ.disk} className="stage-disk rotating" />
+            <Deco src={OBJ.earphones} className="stage-earphones drifting" />
           </div>
         </div>
       </section>
 
-      {/* ── 6. KINDNESS SECTION ──────────────────────────────────────── */}
-      <section className="kindness">
-        <div className="shell kindness-inner">
-          <div>
-            <Label>A NOTE ON BEING HONEST</Label>
-            <h2>Anonymous ≠ unkind.</h2>
-          </div>
-          <div>
-            <p>
-              There’s a person on the other side of every message. Be curious.
-              Be thoughtful. Say what you mean without making it mean.
-            </p>
-            <strong>Real talk. Real people. A little more kindness.</strong>
+      {/* ── 6. Kindness ────────────────────────────────────────────── */}
+      <section className="section kindness" id="safety">
+        <div className="shell">
+          <div className="kindness-card reveal">
+            <div>
+              <Eyebrow>A NOTE ON BEING HONEST</Eyebrow>
+              <h2>Anonymous ≠ unkind.</h2>
+            </div>
+            <div className="kindness-body">
+              <p>
+                There’s a person on the other side of every message. Be curious. Be thoughtful. Say what you mean
+                without making it mean.
+              </p>
+              <strong>Real talk. Real people. A little more kindness.</strong>
+              <a href="/safety" className="text-link">
+                Read our safety & privacy policy →
+              </a>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ── 7. DOWNLOAD CTA ──────────────────────────────────────────── */}
+      {/* ── 7. Download CTA ────────────────────────────────────────── */}
       <section className="cta" id="download">
-        <img className="cta-plane drifting" src={OBJ.paperPlane} alt="" />
-        <img className="cta-can floating" src={OBJ.can} alt="" />
-        <Label>YOUR NEXT CONVERSATION STARTS HERE</Label>
-        <h2>
-          Go on.
-          <br />
-          Put your link out there.
-        </h2>
-        <p>Share your anonymous link. See what comes back.</p>
-        <AndroidButton dark />
-        <small>TO BE HONEST, WE’RE CURIOUS TOO.</small>
+        <div className="cta-spot" aria-hidden="true" />
+        <Deco src={OBJ.paperPlane} className="cta-plane drifting" />
+        <Deco src={OBJ.can} className="cta-can floating" />
+        <div className="cta-inner reveal">
+          <Eyebrow>YOUR NEXT CONVERSATION STARTS HERE</Eyebrow>
+          <h2 className="chrome-text">
+            Go on.
+            <br />
+            Put your link out there.
+          </h2>
+          <p>Share your anonymous link. See what comes back.</p>
+          <AndroidButton size="lg" />
+          <small>TO BE HONEST, WE’RE CURIOUS TOO.</small>
+        </div>
       </section>
 
-      {/* ── 8. FOOTER ──────────────────────────────────────────────── */}
-      <footer>
+      {/* ── 8. Footer ──────────────────────────────────────────────── */}
+      <footer className="footer">
         <div className="shell">
           <div className="footer-main">
             <div className="footer-brand">
-              <img src={`${A}/TBH_Title_Logo.svg`} alt="TBH" style={{ height: '44px' }} />
+              <img src={`${A}/TBH_Title_Logo.svg`} alt="TBH" className="footer-logo" />
               <p>Honest messages. Unexpected conversations.</p>
             </div>
             <div className="footer-links">
@@ -600,7 +511,9 @@ export default function LandingPage() {
                 <small>EXPLORE</small>
                 <a href="#how">How it works</a>
                 <a href="#app">The app</a>
-                <a href="#download">Android App</a>
+                <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+                  Android app
+                </a>
               </div>
               <div>
                 <small>THE DETAILS</small>
