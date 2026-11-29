@@ -1,14 +1,34 @@
-import { createHmac, timingSafeEqual } from 'crypto'
+import { createHmac, scryptSync, timingSafeEqual } from 'crypto'
 import { cookies } from 'next/headers'
 
 // Server-only. Never import this from a 'use client' file.
 //
 // The dashboard has its own login, separate from TBH accounts (no Google, no Supabase auth).
-// Env vars (set in Vercel, never prefixed with NEXT_PUBLIC_):
+// For now the login is hardcoded below: the admin email and a salted scrypt hash of the
+// password (the password itself is not stored in the code).
+// Optional env vars override the hardcoded values later (never prefix them with NEXT_PUBLIC_):
 //   ADMIN_EMAILS          comma-separated allowlist of emails that may log in
-//   ADMIN_PASSWORD        the dashboard password (use a long random one)
-//   ADMIN_SESSION_SECRET  random string (32+ chars) used to sign the session cookie
-// If any is missing, nobody can log in (fails closed).
+//   ADMIN_PASSWORD        plain dashboard password (replaces the hardcoded hash)
+//   ADMIN_SESSION_SECRET  random string (32+ chars) used to sign the session cookie.
+//                         If unset, a key derived from SUPABASE_SERVICE_ROLE_KEY is used.
+
+const HARDCODED_ADMIN_EMAILS = ['tchincalvin@gmail.com']
+// format: <salt hex>:<scrypt(password, salt, 32) hex>
+const HARDCODED_PASSWORD_HASH =
+  '51abedf4babbf9e9205aee54d7646d0d:3f3e5730173e82a87cefdd09d03db203037b0f45b4a16d8d0a2d8efc404dda01'
+
+function adminEmails(): string[] {
+  const fromEnv = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
+  return fromEnv.length ? fromEnv : HARDCODED_ADMIN_EMAILS
+}
+
+function passwordMatches(password: string): boolean {
+  const envPassword = process.env.ADMIN_PASSWORD ?? ''
+  if (envPassword) return envPassword.length >= 12 && safeEqual(password, envPassword)
+  const [salt, hash] = HARDCODED_PASSWORD_HASH.split(':')
+  const got = scryptSync(password, salt, 32, { N: 16384, r: 8, p: 1 })
+  return timingSafeEqual(got, Buffer.from(hash, 'hex'))
+}
 
 export const ADMIN_BASE = '/tbh-hq-4323'
 export const ADMIN_COOKIE = 'tbh_hq_session'
@@ -16,7 +36,10 @@ const SESSION_DAYS = 7
 
 function secret() {
   const s = process.env.ADMIN_SESSION_SECRET ?? ''
-  return s.length >= 32 ? s : null
+  if (s.length >= 32) return s
+  // Fallback: derive a dedicated key from the service role key, which is already a server-only secret.
+  const service = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim()
+  return service ? createHmac('sha256', service).update('tbh-hq-session-v1').digest('hex') : null
 }
 
 function sign(payload: string, key: string) {
@@ -33,11 +56,9 @@ function safeEqual(a: string, b: string) {
 }
 
 export function checkCredentials(email: string, password: string): boolean {
-  const allow = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
-  const expected = process.env.ADMIN_PASSWORD ?? ''
-  if (!allow.length || expected.length < 12 || !secret()) return false
-  const emailOk = allow.includes(email.trim().toLowerCase())
-  const passOk = safeEqual(password, expected)
+  if (!secret()) return false
+  const emailOk = adminEmails().includes(email.trim().toLowerCase())
+  const passOk = passwordMatches(password)
   return emailOk && passOk
 }
 
@@ -61,7 +82,6 @@ export function getAdminSession(): { email: string } | null {
   if (!(Number(expStr) > Date.now())) return null
   const email = Buffer.from(emailB64, 'base64url').toString()
   // still on the allowlist? (removing an email from ADMIN_EMAILS logs it out)
-  const allow = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase())
-  if (!allow.includes(email)) return null
+  if (!adminEmails().includes(email)) return null
   return { email }
 }
