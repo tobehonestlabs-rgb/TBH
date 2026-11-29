@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
 import { getAdminSession } from '@/lib/adminAuth'
 import { getDashboardStats, CHART_DAYS } from '@/lib/adminStats'
 import AdminLogin from './AdminLogin'
@@ -26,12 +25,9 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
   )
 }
 
-export default async function AdminDashboardPage() {
-  const { user, isAdmin } = await getAdminSession()
-
-  if (!user) return <AdminLogin />
-  // Signed in but not on the allowlist: look like the page doesn't exist.
-  if (!isAdmin) notFound()
+export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string } }) {
+  const session = getAdminSession()
+  if (!session) return <AdminLogin failed={searchParams?.e === '1'} />
 
   let stats
   try {
@@ -55,11 +51,11 @@ export default async function AdminDashboardPage() {
         <div>
           <h1>TBH HQ</h1>
           <p className="hq-muted">
-            Signed in as {user.email} · updated {new Date(stats.generatedAt).toUTCString()}
+            Signed in as {session.email} · updated {new Date(stats.generatedAt).toUTCString()}
           </p>
         </div>
         <div className="hq-actions">
-          <a href="" className="hq-btn">Refresh</a>
+          <a href="/tbh-hq-4323" className="hq-btn">Refresh</a>
           <form action="/tbh-hq-4323/signout" method="post">
             <button className="hq-btn" type="submit">Sign out</button>
           </form>
