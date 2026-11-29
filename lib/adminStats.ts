@@ -66,7 +66,7 @@ export async function getDashboardStats() {
   const now = Date.now()
   const [users, messages, conversations, chatMessages, authUsers] = await Promise.all([
     fetchAll('users_table', 'created_at, username, slug, active_subscription, subscription_end, subscription_provider, is_sharing, is_sharing_activated_at, is_profile_complete'),
-    fetchAll('messages', 'created_at, country, contains_media, isOpened'),
+    fetchAll('messages', 'created_at, country, contains_media, isOpened, content, from_user'),
     fetchAll('conversations', 'created_at, original_message_id'),
     fetchAll('conversation_messages', 'created_at'),
     fetchAuthUsers(),
@@ -89,18 +89,30 @@ export async function getDashboardStats() {
   const sharing = users.filter((u) => u.is_sharing)
   const sharingTs = sharing.map((u) => toMs(u.is_sharing_activated_at))
 
-  // Anonymous messages
-  const msgTs = messages.map((m) => toMs(m.created_at))
-  const opened = messages.filter((m) => m.isOpened).length
-  const withMedia = messages.filter((m) => m.contains_media).length
-  const countries = new Map<string, number>()
-  for (const m of messages) {
-    const c = (m.country || '').trim() || 'Unknown'
-    countries.set(c, (countries.get(c) ?? 0) + 1)
+  // Anonymous messages. The automatic welcome message every new user gets is not a real message.
+  const isWelcome = (m: Row) => !m.from_user && /^\s*welcome to tbh, share your link/i.test(String(m.content ?? ''))
+  const welcomeCount = messages.filter(isWelcome).length
+  const messageStats = (list: Row[]) => {
+    const ts = list.map((m) => toMs(m.created_at))
+    const opened = list.filter((m) => m.isOpened).length
+    const countries = new Map<string, number>()
+    for (const m of list) {
+      const c = (m.country || '').trim() || 'Unknown'
+      countries.set(c, (countries.get(c) ?? 0) + 1)
+    }
+    return {
+      total: list.length,
+      last24h: within(ts, now, 1),
+      last7d: within(ts, now, 7),
+      openedRate: list.length ? opened / list.length : 0,
+      withMedia: list.filter((m) => m.contains_media).length,
+      daily: daily(ts, now),
+      topCountries: Array.from(countries, ([country, count]) => ({ country, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 8),
+      welcomeCount,
+    }
   }
-  const topCountries = Array.from(countries, ([country, count]) => ({ country, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8)
 
   // Conversations
   const convTs = conversations.map((c) => toMs(c.created_at))
@@ -128,15 +140,8 @@ export async function getDashboardStats() {
       daily: daily(completeTs, now),
       recent: recentSignups,
     },
-    messages: {
-      total: messages.length,
-      last24h: within(msgTs, now, 1),
-      last7d: within(msgTs, now, 7),
-      openedRate: messages.length ? opened / messages.length : 0,
-      withMedia,
-      daily: daily(msgTs, now),
-      topCountries,
-    },
+    messages: messageStats(messages.filter((m) => !isWelcome(m))),
+    messagesAll: messageStats(messages),
     conversations: {
       total: conversations.length,
       last7d: within(convTs, now, 7),

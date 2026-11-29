@@ -25,7 +25,7 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
   )
 }
 
-export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string } }) {
+export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string; msgs?: string } }) {
   const session = getAdminSession()
   if (!session) return <AdminLogin error={searchParams?.e} />
 
@@ -42,7 +42,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     )
   }
 
-  const { users, messages, conversations, plus, sharing } = stats
+  const { users, conversations, plus, sharing } = stats
+  const showAll = searchParams?.msgs === 'all'
+  const messages = showAll ? stats.messagesAll : stats.messages
 
   return (
     <main className="hq">
@@ -74,7 +76,18 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       </section>
 
       <section>
-        <h2>Anonymous messages</h2>
+        <div className="hq-section-head">
+          <h2>Anonymous messages</h2>
+          <div className="hq-toggle" role="group" aria-label="Which messages to count">
+            <a href="/tbh-hq-4323" className={showAll ? '' : 'on'}>Real messages</a>
+            <a href="/tbh-hq-4323?msgs=all" className={showAll ? 'on' : ''}>All (incl. welcome)</a>
+          </div>
+        </div>
+        <p className="hq-muted" style={{ margin: '0 0 12px' }}>
+          {showAll
+            ? `Includes ${nf.format(messages.welcomeCount)} automatic "Welcome to TBH" messages.`
+            : `${nf.format(messages.welcomeCount)} automatic "Welcome to TBH" messages are left out.`}
+        </p>
         <div className="hq-grid">
           <Tile label="Total messages" value={messages.total} />
           <Tile label="Last 24h" value={messages.last24h} sub={`${nf.format(messages.last7d)} in 7 days`} />
@@ -166,5 +179,10 @@ const CSS = `
 .hq-table td{padding:8px;border-bottom:1px solid #222}
 .hq-table .num{text-align:right}
 .hq-table a{color:var(--series-1)}
+.hq-section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:36px 0 6px}
+.hq-section-head h2{margin:0}
+.hq-toggle{display:flex;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:3px}
+.hq-toggle a{color:var(--text-secondary);text-decoration:none;font-size:13px;padding:6px 12px;border-radius:8px}
+.hq-toggle a.on{background:#2e2e2e;color:var(--text-primary)}
 .hq-error{color:#ff8a80;margin-top:16px}
 `
