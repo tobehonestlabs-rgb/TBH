@@ -8,10 +8,12 @@ export async function POST(request: NextRequest) {
   const email = String(form.get('email') ?? '')
   const password = String(form.get('password') ?? '')
 
-  if (!checkCredentials(email, password)) {
+  const result = checkCredentials(email, password)
+  if (result !== 'ok') {
     // slow down guessing
-    await new Promise((r) => setTimeout(r, 1000))
-    return NextResponse.redirect(new URL(`${ADMIN_BASE}?e=1`, request.url), 303)
+    if (result === 'bad_credentials') await new Promise((r) => setTimeout(r, 1000))
+    const code = result === 'no_secret' ? '2' : '1'
+    return NextResponse.redirect(new URL(`${ADMIN_BASE}?e=${code}`, request.url), 303)
   }
 
   const { value, maxAge } = createSessionValue(email)

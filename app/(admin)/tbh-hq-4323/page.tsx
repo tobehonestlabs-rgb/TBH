@@ -27,7 +27,7 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
 
 export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string } }) {
   const session = getAdminSession()
-  if (!session) return <AdminLogin failed={searchParams?.e === '1'} />
+  if (!session) return <AdminLogin error={searchParams?.e} />
 
   let stats
   try {

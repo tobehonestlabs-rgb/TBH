@@ -12,27 +12,29 @@ import { cookies } from 'next/headers'
 //   ADMIN_SESSION_SECRET  random string (32+ chars) used to sign the session cookie.
 //                         If unset, a key derived from SUPABASE_SERVICE_ROLE_KEY is used.
 
+export const ADMIN_BASE = '/tbh-hq-4323'
+export const ADMIN_COOKIE = 'tbh_hq_session'
+const SESSION_DAYS = 7
+
 const HARDCODED_ADMIN_EMAILS = ['tchincalvin@gmail.com']
 // format: <salt hex>:<scrypt(password, salt, 32) hex>
 const HARDCODED_PASSWORD_HASH =
   '51abedf4babbf9e9205aee54d7646d0d:3f3e5730173e82a87cefdd09d03db203037b0f45b4a16d8d0a2d8efc404dda01'
 
 function adminEmails(): string[] {
+  // The hardcoded email always works; ADMIN_EMAILS (if set) adds more.
   const fromEnv = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
-  return fromEnv.length ? fromEnv : HARDCODED_ADMIN_EMAILS
+  return [...HARDCODED_ADMIN_EMAILS, ...fromEnv]
 }
 
 function passwordMatches(password: string): boolean {
-  const envPassword = process.env.ADMIN_PASSWORD ?? ''
-  if (envPassword) return envPassword.length >= 12 && safeEqual(password, envPassword)
+  // The hardcoded password always works; ADMIN_PASSWORD (if set) is accepted too.
   const [salt, hash] = HARDCODED_PASSWORD_HASH.split(':')
   const got = scryptSync(password, salt, 32, { N: 16384, r: 8, p: 1 })
-  return timingSafeEqual(got, Buffer.from(hash, 'hex'))
+  if (timingSafeEqual(got, Buffer.from(hash, 'hex'))) return true
+  const envPassword = (process.env.ADMIN_PASSWORD ?? '').trim()
+  return envPassword.length >= 12 && safeEqual(password, envPassword)
 }
-
-export const ADMIN_BASE = '/tbh-hq-4323'
-export const ADMIN_COOKIE = 'tbh_hq_session'
-const SESSION_DAYS = 7
 
 function secret() {
   const s = process.env.ADMIN_SESSION_SECRET ?? ''
@@ -55,11 +57,16 @@ function safeEqual(a: string, b: string) {
   return timingSafeEqual(ah, bh) && ab.length === bb.length
 }
 
-export function checkCredentials(email: string, password: string): boolean {
-  if (!secret()) return false
+export type LoginResult = 'ok' | 'bad_credentials' | 'no_secret'
+
+export function checkCredentials(email: string, password: string): LoginResult {
   const emailOk = adminEmails().includes(email.trim().toLowerCase())
-  const passOk = passwordMatches(password)
-  return emailOk && passOk
+  // phones sometimes add a trailing space or capitalize the first letter
+  const pw = password.trim()
+  const passOk = passwordMatches(pw) || passwordMatches(pw.charAt(0).toLowerCase() + pw.slice(1))
+  if (!emailOk || !passOk) return 'bad_credentials'
+  if (!secret()) return 'no_secret'
+  return 'ok'
 }
 
 export function createSessionValue(email: string): { value: string; maxAge: number } {
