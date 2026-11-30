@@ -123,11 +123,23 @@ export default function AuthCallbackPage() {
             const ghostData = await ghostRes.json().catch(() => ({}))
             const convId = ghostData?.conversation_id
 
-            window.location.href = convId ? `/chat?c=${encodeURIComponent(convId)}` : '/chat'
+            if (convId) {
+              window.location.href = `/chat?c=${encodeURIComponent(convId)}`
+              return
+            }
+            // Never drop the visitor on an empty chat hub: send them back to the
+            // link with the reason so the page can explain and let them retry.
+            console.error('[auth-callback] ghost setup failed:', ghostRes.status, ghostData)
+            const reason = ghostData?.error || 'conversation_failed'
+            window.location.href = targetSlug
+              ? `/send/${encodeURIComponent(targetSlug)}?error=${encodeURIComponent(reason)}`
+              : '/chat'
             return
           } catch (e) {
             console.error('[auth-callback] ghost setup error:', e)
-            window.location.href = '/chat'
+            window.location.href = targetSlug
+              ? `/send/${encodeURIComponent(targetSlug)}?error=conversation_failed`
+              : '/chat'
             return
           }
         }

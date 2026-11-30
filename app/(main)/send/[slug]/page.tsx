@@ -248,6 +248,33 @@ export default function SendMessagePage() {
       .then(({ data }) => { if (data) setRecipient(data) })
   }, [slug])
 
+  const chatErrorText = (code?: string | null) => {
+    const fr = locale === 'fr'
+    switch (code) {
+      case 'self_chat':
+        return fr ? "C'est ton propre lien : partage-le pour que tes amis te parlent." : "This is your own link: share it so your friends can chat with you."
+      case 'target_not_found':
+        return fr ? "Ce lien n'existe plus." : 'This link no longer exists.'
+      case 'auth_failed':
+        return fr ? 'La connexion Google a échoué. Réessaie.' : 'Google sign-in failed. Please try again.'
+      default:
+        return fr ? "Impossible de démarrer la conversation. Réessaie." : 'Could not start the conversation. Please try again.'
+    }
+  }
+
+  // Coming back from /auth/callback with a failure reason
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('error')
+    if (!code) return
+    setError(chatErrorText(code))
+    params.delete('error')
+    const qs = params.toString()
+    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const handleStartConversation = async () => {
     if (isStartingChat) return
     setIsStartingChat(true)
@@ -273,15 +300,21 @@ export default function SendMessagePage() {
           }),
         })
 
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
         const convId = data?.conversation_id
 
-        router.push(convId ? `/chat?c=${convId}` : '/chat')
+        if (convId) {
+          router.push(`/chat?c=${encodeURIComponent(convId)}`)
+          return
+        }
+        console.error('[send-start-chat] failed:', res.status, data)
+        setIsStartingChat(false)
+        setError(chatErrorText(data?.error))
         return
       } catch (e) {
         console.error('[send-start-chat] error:', e)
         setIsStartingChat(false)
-        setError('Could not start conversation')
+        setError(chatErrorText())
         return
       }
     }
@@ -535,6 +568,7 @@ export default function SendMessagePage() {
                 </>
               )}
             </button>
+            {error && <p style={{ color: '#F87171', fontSize: '13px', margin: 0, textAlign: 'center' }}>{error}</p>}
 
             <button
               onClick={() => router.push('/')}
