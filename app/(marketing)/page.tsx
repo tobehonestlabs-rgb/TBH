@@ -192,7 +192,7 @@ export default function LandingPage() {
       <header className={`nav-wrapper ${scrolled ? 'nav-wrapper--scrolled' : ''}`}>
         <nav className="nav shell" aria-label="Main navigation">
           <a href="#top" className="nav-logo" aria-label="TBH home">
-            <img src={`${A}/TBH_Simple_Logo.svg`} alt="TBH" width={84} height={30} />
+            <img src={`${A}/TBH_Glass_Logo_White.svg`} alt="TBH" width={84} height={44} />
           </a>
           <div className="nav-links">
             <a href="#how">How it works</a>
