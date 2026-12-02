@@ -132,9 +132,106 @@ const GLOBAL_STYLES = `
     100% { transform: scale(1);    opacity: 1; }
   }
   .countpop  { animation: countpop 0.5s ease forwards; }
+
+  /* ── "Start a conversation" button: rotating light border + soft glow ── */
+  @property --cta-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  @keyframes cta-spin  { to { --cta-angle: 360deg; } }
+  @keyframes cta-glow  {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.0), 0 8px 24px rgba(0,0,0,0.4); }
+    50%      { box-shadow: 0 0 22px 2px rgba(255,255,255,0.16), 0 8px 24px rgba(0,0,0,0.4); }
+  }
+  @keyframes cta-wiggle {
+    0%, 70%, 100% { transform: rotate(0deg) scale(1); }
+    76% { transform: rotate(-14deg) scale(1.15); }
+    82% { transform: rotate(12deg) scale(1.15); }
+    88% { transform: rotate(-6deg) scale(1.05); }
+  }
+  @keyframes cta-dot {
+    0%   { box-shadow: 0 0 0 0 rgba(52,211,153,0.7); }
+    70%  { box-shadow: 0 0 0 7px rgba(52,211,153,0); }
+    100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); }
+  }
+  .chat-cta {
+    position: relative; width: 100%; padding: 1.5px; border: none; border-radius: 99px;
+    background: rgba(255,255,255,0.18); color: #FFF;
+    transition: transform 0.12s ease;
+  }
+  .chat-cta-live {
+    background: conic-gradient(from var(--cta-angle), rgba(255,255,255,0.12) 0deg, rgba(255,255,255,0.95) 60deg, rgba(255,255,255,0.12) 130deg, rgba(255,255,255,0.12) 360deg);
+    animation: cta-spin 3.2s linear infinite, cta-glow 2.6s ease-in-out infinite;
+  }
+  .chat-cta:active { transform: scale(0.96); }
+  .chat-cta-inner {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 15px 20px; border-radius: 99px;
+    background: #111113; font-size: 15px; font-weight: 800;
+  }
+  .chat-cta-icon { display: inline-block; font-size: 17px; animation: cta-wiggle 2.8s ease-in-out infinite; }
+  .chat-cta-dot  { width: 7px; height: 7px; border-radius: 50%; background: #34D399; animation: cta-dot 1.8s ease-out infinite; }
+
+  /* ── After-send: "Get your own chat sessions" card ── */
+  @keyframes glass-float {
+    0%, 100% { transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+    50%      { transform: translate(-50%, -54%) rotate(-5deg) scale(1.04); }
+  }
+  @keyframes store-sheen {
+    0%, 55% { transform: translateX(-120%) skewX(-20deg); }
+    100%    { transform: translateX(220%) skewX(-20deg); }
+  }
+  @keyframes store-breathe {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.035); }
+  }
+  .own-card {
+    position: relative; overflow: hidden; width: 100%; max-width: 360px;
+    border-radius: 32px; padding: 30px 22px 22px;
+    background:
+      linear-gradient(180deg, rgba(13,13,15,0) 0%, rgba(13,13,15,0) 38%, rgba(13,13,15,0.92) 62%),
+      radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.12) 0%, rgba(18,18,20,0.92) 60%);
+    border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6);
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    animation: fadeUp 0.5s ease;
+  }
+  .own-card-logo {
+    position: absolute; left: 50%; top: 19%; width: 84%; max-width: none; opacity: 0.7;
+    pointer-events: none; user-select: none;
+    transform: translate(-50%, -50%) rotate(-8deg);
+    filter: drop-shadow(0 20px 40px rgba(255,255,255,0.08));
+    animation: glass-float 6s ease-in-out infinite;
+  }
+  .store-btn {
+    position: relative; overflow: hidden; width: 100%; padding: 18px; border: none; border-radius: 99px;
+    background: #FFFFFF; color: #000; font-size: 15px; font-weight: 800; text-decoration: none;
+    text-align: center; line-height: 1.2;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 10px 34px rgba(255,255,255,0.28);
+    animation: store-breathe 2.4s ease-in-out infinite;
+  }
+  .store-btn::after {
+    content: ''; position: absolute; top: 0; left: 0; width: 40%; height: 100%;
+    background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(0,0,0,0.10) 50%, rgba(255,255,255,0) 100%);
+    animation: store-sheen 2.8s ease-in-out infinite;
+  }
+  .store-btn:active { animation: none; transform: scale(0.96); }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-cta-live, .chat-cta-icon, .chat-cta-dot, .own-card-logo, .store-btn, .store-btn::after, .rotation-dance { animation: none !important; }
+  }
   textarea::placeholder { color: rgba(255,255,255,0.2); }
   * { -webkit-tap-highlight-color: transparent; }
 `
+
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.tbhonest.app'
+
+// Copy for the after-send "get the app" card (English is the fallback for other languages).
+const OWN_CHATS_COPY: Record<string, { title: string; subtitle: string; cta: string; sendAnother: string }> = {
+  en: { title: 'Want your own anonymous chats?', subtitle: 'Get your link, receive messages and chat live with the people who write to you.', cta: 'Get your own chat sessions', sendAnother: 'Send another message' },
+  fr: { title: 'Tu veux tes propres discussions anonymes ?', subtitle: 'Crée ton lien, reçois des messages et discute en direct avec ceux qui t’écrivent.', cta: 'Obtenir mes propres discussions', sendAnother: 'Envoyer un autre message' },
+  es: { title: '¿Quieres tus propios chats anónimos?', subtitle: 'Consigue tu enlace, recibe mensajes y chatea en directo con quien te escribe.', cta: 'Obtén tus propios chats', sendAnother: 'Enviar otro mensaje' },
+  pt: { title: 'Quer suas próprias conversas anônimas?', subtitle: 'Pegue seu link, receba mensagens e converse ao vivo com quem te escreve.', cta: 'Ter minhas próprias conversas', sendAnother: 'Enviar outra mensagem' },
+  de: { title: 'Willst du eigene anonyme Chats?', subtitle: 'Hol dir deinen Link, bekomme Nachrichten und chatte live mit denen, die dir schreiben.', cta: 'Eigene Chats holen', sendAnother: 'Noch eine Nachricht senden' },
+  it: { title: 'Vuoi le tue chat anonime?', subtitle: 'Prendi il tuo link, ricevi messaggi e chatta dal vivo con chi ti scrive.', cta: 'Ottieni le tue chat', sendAnother: 'Invia un altro messaggio' },
+}
 
 type RecipientProfile = {
   user_id?: string
@@ -452,142 +549,112 @@ export default function SendMessagePage() {
 }
   // ── Success screen ───────────────────────────────────────────────────────────
   if (success) {
+    const own = OWN_CHATS_COPY[locale] || OWN_CHATS_COPY.en
     return (
       <main style={{
         height: '100%', overflowY: 'auto', background: themeGradient,
         display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'center', padding: '32px 24px', fontFamily: font, gap: '24px',
+        justifyContent: 'center', padding: '28px 22px', fontFamily: font,
         position: 'relative',
       }}>
         <style>{GLOBAL_STYLES}</style>
 
-        <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', width: '100%' }}>
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', width: '100%' }}>
 
-          <img src="/assets/TBH_Title_Logo.svg" alt="TBH" style={{ height: '48px', filter: 'invert(1)' }} />
-
-          {/* Sent card */}
+          {/* Compact "sent" confirmation */}
           <div style={{
-            width: '100%', maxWidth: '360px',
-            background: 'rgba(18,18,20,0.85)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            backdropFilter: 'blur(40px)', WebkitBackdropFilter: 'blur(40px)',
-            borderRadius: '32px', padding: '36px 24px',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
-            boxShadow: '0 40px 80px rgba(0,0,0,0.6)',
-            animation: 'fadeUp 0.5s ease',
+            display: 'flex', alignItems: 'center', gap: '10px',
+            padding: '8px 16px 8px 8px', borderRadius: '99px',
+            background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)',
+            animation: 'fadeUp 0.4s ease',
           }}>
-            {recipient?.pfp && (
-              <div style={{ width: '72px', height: '72px', borderRadius: '50%', overflow: 'hidden', border: `3px solid ${accentColor}`, marginBottom: '8px' }}>
-                <img src={recipient.pfp} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </div>
+            {recipient?.pfp ? (
+              <img src={recipient.pfp} alt="" style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover' }} />
+            ) : (
+              <img src="/assets/Party.svg" alt="" style={{ width: '30px', height: '30px' }} />
             )}
-           <img src="/assets/Party.svg" alt="" style={{ width: '56px', height: '56px' }} />
-            <p style={{ fontSize: '24px', fontWeight: '800', color: '#fff', margin: '4px 0 0' }}>{t.delivered}</p>
-            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: 0 }}>
-              {t.deliveredTo}{' '}
-              <span style={{ color: accentColor, fontWeight: '700' }}>@{recipient?.username ?? slug}</span>{' '}
-              {t.deliveredSuffix || (locale === 'fr' ? 'a été envoyé.' : 'was delivered.')}
+            <p style={{ margin: 0, fontSize: '14px', color: 'rgba(255,255,255,0.75)' }}>
+              <span style={{ color: '#FFF', fontWeight: 800 }}>{t.delivered}</span>{' '}
+              @{recipient?.username ?? slug}
             </p>
-
-            {/* Live count */}
-           <div style={{ marginTop: '16px', textAlign: 'center' }}>
-  <p style={{ 
-    fontSize: '14px', 
-    color: 'rgba(255,255,255,0.6)', // Subtle white for the main text
-    margin: 0,
-    letterSpacing: '-0.01em'
-  }}>
-    <span
-      key={countAnimKey}
-      className="countpop"
-      style={{ 
-        fontWeight: '800', 
-        color: '#FFFFFF', // Pure white and bold for the number
-        display: 'inline-block' 
-      }}
-    >
-      {liveCount.toLocaleString()}
-    </span>
-    {' '} {t.peopleReceiving}
-  </p>
-
-  <style>{`
-    .countpop {
-      animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    }
-    @keyframes popIn {
-      0% { transform: scale(0.8); opacity: 0.5; }
-      100% { transform: scale(1); opacity: 1; }
-    }
-  `}</style>
-</div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M5 13l4 4L19 7" stroke="#34D399" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </div>
 
-          {/* Buttons */}
-          <div style={{ width: '100%', maxWidth: '360px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <button
-              onClick={() => setSuccess(false)}
-              onMouseDown={btnPress} onMouseUp={btnRelease}
-              onTouchStart={btnPress} onTouchEnd={btnRelease}
-              style={{
-                width: '100%', padding: '18px', borderRadius: '99px',
-                border: '1px solid rgba(255,255,255,0.15)',
-                background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', fontSize: '16px', fontWeight: '800',
-                cursor: 'pointer', transition: 'transform 0.12s ease', fontFamily: font,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-              }}
-            >
-              <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
-                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              {t.sendAnother}
-            </button>
+          {/* "Get your own chat sessions" card with the glass logo behind */}
+          <div className="own-card">
+            <img src="/assets/TBH_Glass_Logo_White.svg" alt="" aria-hidden="true" className="own-card-logo" />
 
+            <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', width: '100%' }}>
+              <p style={{ fontSize: '23px', fontWeight: 800, color: '#FFF', margin: '118px 0 0', textAlign: 'center', textShadow: '0 2px 16px rgba(0,0,0,0.7)', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+                {own.title}
+              </p>
+              <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.55)', margin: 0, textAlign: 'center', lineHeight: 1.45 }}>
+                {own.subtitle}
+              </p>
+
+              <a
+                href={PLAY_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="store-btn"
+                style={{ marginTop: '10px', fontFamily: font }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="#000" aria-hidden="true">
+                  <path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1z" />
+                  <path d="M16.9 15.7l-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2-.1 0z" />
+                  <path d="M17 15.6l-3.4-3.4L3.6 22.2c.4.4 1 .4 1.7.1L17 15.6" />
+                  <path d="M17 8.8L5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8z" />
+                </svg>
+                {own.cta}
+              </a>
+
+              {/* Live count */}
+              <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.5)', margin: '4px 0 0', textAlign: 'center' }}>
+                <span key={countAnimKey} className="countpop" style={{ fontWeight: 800, color: '#FFF', display: 'inline-block' }}>
+                  {liveCount.toLocaleString()}
+                </span>{' '}{t.peopleReceiving}
+              </p>
+            </div>
+          </div>
+
+          {/* Secondary actions */}
+          <div style={{ width: '100%', maxWidth: '360px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <button
+              type="button"
               onClick={handleStartConversation}
               disabled={isStartingChat}
-              onMouseDown={btnPress} onMouseUp={btnRelease}
-              onTouchStart={btnPress} onTouchEnd={btnRelease}
-              style={{
-                width: '100%', padding: '18px', borderRadius: '99px',
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', fontSize: '16px', fontWeight: '800',
-                cursor: isStartingChat ? 'not-allowed' : 'pointer', transition: 'transform 0.12s ease', fontFamily: font,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-              }}
+              className={isStartingChat ? 'chat-cta' : 'chat-cta chat-cta-live'}
+              style={{ cursor: isStartingChat ? 'not-allowed' : 'pointer', fontFamily: font }}
             >
-              {isStartingChat ? (
-                <>
-                  <div className="ios-arc" />
-                  <span>{locale === 'fr' ? 'Connexion...' : 'Connecting...'}</span>
-                </>
-              ) : (
-                <>
-                  <span>💬</span>
-                  <span>{t.startConversation || (locale === 'fr' ? 'Discuter en direct' : 'Chat in direct')}</span>
-                </>
-              )}
+              <span className="chat-cta-inner">
+                {isStartingChat ? (
+                  <>
+                    <div className="ios-arc" />
+                    <span>{locale === 'fr' ? 'Connexion...' : 'Connecting...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="chat-cta-icon">💬</span>
+                    <span>{t.startConversation || (locale === 'fr' ? 'Commencer une conversation' : 'Start a conversation')}</span>
+                    <span className="chat-cta-dot" aria-hidden="true" />
+                  </>
+                )}
+              </span>
             </button>
             {error && <p style={{ color: '#F87171', fontSize: '13px', margin: 0, textAlign: 'center' }}>{error}</p>}
 
             <button
-              onClick={() => router.push('/')}
-              onMouseDown={btnPress} onMouseUp={btnRelease}
-              onTouchStart={btnPress} onTouchEnd={btnRelease}
-              className="rotation-dance"
+              type="button"
+              onClick={() => setSuccess(false)}
               style={{
-                width: '100%', padding: '18px', borderRadius: '99px', border: 'none',
-                background: '#FFFFFF', color: '#000000', fontSize: '16px', fontWeight: '800',
+                width: '100%', padding: '12px', border: 'none', background: 'transparent',
+                color: 'rgba(255,255,255,0.55)', fontSize: '14px', fontWeight: 700,
                 cursor: 'pointer', fontFamily: font,
-                boxShadow: '0 8px 30px rgba(255,255,255,0.25)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
               }}
             >
-              <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="#000000" strokeWidth="2" strokeLinecap="round"/>
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="#000000" strokeWidth="2" strokeLinecap="round"/>
-              </svg>
-              {t.getMyLink}
+              {own.sendAnother}
             </button>
           </div>
         </div>
@@ -619,9 +686,9 @@ export default function SendMessagePage() {
       <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
 
         {/* Header */}
-        <div style={{ paddingTop: '56px', paddingBottom: '32px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-          <img src="/assets/TBH_Simple_Logo.svg" alt="TBH" style={{ height: '44px', filter: 'invert(1)' }} />
-          <p style={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.55)', margin: 0 }}>{t.anonymousMessaging}</p>
+        <div style={{ paddingTop: '18px', paddingBottom: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+          <img src="/assets/TBH_Simple_Logo.svg" alt="TBH" style={{ height: '26px', filter: 'invert(1)' }} />
+          <p style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)', margin: 0 }}>{t.anonymousMessaging}</p>
           {currentUser && (
             <button
               type="button"
@@ -661,9 +728,9 @@ export default function SendMessagePage() {
             background: 'rgba(18,18,20,0.85)',
             border: '1px solid rgba(255,255,255,0.08)',
             backdropFilter: 'blur(50px)', WebkitBackdropFilter: 'blur(50px)',
-            borderRadius: '32px', padding: '24px',
+            borderRadius: '28px', padding: '18px 20px',
             boxShadow: '0 32px 100px rgba(0,0,0,0.6)',
-            display: 'flex', flexDirection: 'column', gap: '20px',
+            display: 'flex', flexDirection: 'column', gap: '12px',
           }}
         >
           {/* Recipient row */}
@@ -688,7 +755,7 @@ export default function SendMessagePage() {
           {/* Suggestion */}
           <p style={{
             fontSize: '13px', color: 'rgba(255,255,255,0.3)',
-            minHeight: '38px', margin: 0,
+            minHeight: '34px', margin: 0,
             transition: 'opacity 0.4s ease', opacity: suggVisible ? 1 : 0,
           }}>
             {suggestions[suggIndex % suggestions.length]}
@@ -697,11 +764,11 @@ export default function SendMessagePage() {
           {/* Textarea */}
           <div style={{ position: 'relative' }}>
             <textarea
-              required rows={5} maxLength={1000}
+              required rows={3} maxLength={1000}
               value={message} onChange={e => setMessage(e.target.value)}
               placeholder={t.writePlaceholder}
               style={{
-                width: '100%', padding: '4px 4px 40px',
+                width: '100%', padding: '4px 4px 26px',
                 fontSize: '18px', fontWeight: '600', color: '#FFF',
                 background: 'transparent', border: 'none', outline: 'none',
                 resize: 'none', lineHeight: '1.5', fontFamily: font, boxSizing: 'border-box',
@@ -765,7 +832,7 @@ export default function SendMessagePage() {
               onMouseDown={btnPress} onMouseUp={btnRelease}
               onTouchStart={btnPress} onTouchEnd={btnRelease}
               style={{
-                padding: '14px 16px', borderRadius: '16px', border: 'none',
+                padding: '11px 16px', borderRadius: '16px', border: 'none',
                 background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.6)',
                 fontSize: '14px', fontWeight: 600, cursor: 'pointer',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
@@ -784,7 +851,7 @@ export default function SendMessagePage() {
         </form>
 
         {/* Buttons section */}
-        <div style={{ width: '100%', maxWidth: '400px', marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ width: '100%', maxWidth: '400px', marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <button
             type="submit" form="message-form"
             disabled={isSubmitting || !message.trim()}
@@ -794,7 +861,7 @@ export default function SendMessagePage() {
             onTouchEnd={btnRelease}
             className={isSubmitting ? 'send-btn-loading' : ''}
             style={{
-              width: '100%', padding: '20px', borderRadius: '99px', border: 'none',
+              width: '100%', padding: '17px', borderRadius: '99px', border: 'none',
               background: message.trim() ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
               color: message.trim() ? '#000000' : 'rgba(255,255,255,0.3)',
               boxShadow: message.trim() ? '0 10px 30px rgba(255,255,255,0.15)' : 'none',
@@ -814,7 +881,7 @@ export default function SendMessagePage() {
           </button>
 
           {/* Divider */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '4px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '0' }}>
             <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
             <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.35)', fontWeight: '600', textTransform: 'uppercase' }}>
               {locale === 'fr' ? 'ou' : 'or'}
@@ -827,35 +894,30 @@ export default function SendMessagePage() {
             type="button"
             onClick={handleStartConversation}
             disabled={isStartingChat}
-            onMouseDown={btnPress} onMouseUp={btnRelease}
-            onTouchStart={btnPress} onTouchEnd={btnRelease}
+            className={isStartingChat ? 'chat-cta' : 'chat-cta chat-cta-live'}
             style={{
-              width: '100%', padding: '16px 20px', borderRadius: '99px',
-              border: '1px solid rgba(255,255,255,0.18)',
-              background: 'rgba(255,255,255,0.06)',
-              color: '#FFFFFF', fontSize: '15px', fontWeight: '700',
               cursor: isStartingChat ? 'not-allowed' : 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-              backdropFilter: 'blur(20px)',
-              transition: 'transform 0.12s ease, background 0.2s ease, border-color 0.2s ease',
               fontFamily: font,
             }}
           >
-            {isStartingChat ? (
-              <>
-                <div className="ios-arc" />
-                <span style={{ fontSize: '14px', fontWeight: '700', opacity: 0.9 }}>
-                  {locale === 'fr' ? 'Connexion...' : 'Connecting...'}
-                </span>
-              </>
-            ) : (
-              <>
-                <span style={{ fontSize: '16px' }}>💬</span>
-                <span>
-                  {t.startConversation || (locale === 'fr' ? 'Commencer une conversation' : 'Start a conversation')}
-                </span>
-              </>
-            )}
+            <span className="chat-cta-inner">
+              {isStartingChat ? (
+                <>
+                  <div className="ios-arc" />
+                  <span style={{ fontSize: '14px', fontWeight: '700', opacity: 0.9 }}>
+                    {locale === 'fr' ? 'Connexion...' : 'Connecting...'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="chat-cta-icon">💬</span>
+                  <span>
+                    {t.startConversation || (locale === 'fr' ? 'Commencer une conversation' : 'Start a conversation')}
+                  </span>
+                  <span className="chat-cta-dot" aria-hidden="true" />
+                </>
+              )}
+            </span>
           </button>
         </div>
 
