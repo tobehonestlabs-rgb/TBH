@@ -30,7 +30,9 @@ export async function generateMetadata({
     ? `Escribe un mensaje anónimo a @${slug}. 100% anónimo, sin necesidad de registro.`
     : `Send an anonymous message to @${slug}. 100% anonymous, no signup required.`
   const url = `https://tbht.link/send/${slug}`
-  const iconUrl = 'https://tbht.link/icons/icon-512.png'
+  // ?v=2 makes WhatsApp, Instagram etc. fetch the new logo instead of their cached copy.
+  const iconUrl = 'https://tbht.link/icons/icon-512.png?v=2'
+  const ogImageUrl = 'https://tbht.link/og-image.png?v=2'
 
   return {
     title,
@@ -42,19 +44,19 @@ export async function generateMetadata({
       siteName: 'TBH',
       images: [
         {
-          url: iconUrl,
-          width: 512,
-          height: 512,
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
           alt: `TBH @${slug}`,
         },
       ],
       type: 'website',
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       title,
       description,
-      images: [iconUrl],
+      images: [ogImageUrl],
     },
     other: {
       'snapchat:sticker': iconUrl,
