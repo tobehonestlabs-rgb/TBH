@@ -42,6 +42,14 @@ export async function POST(req: NextRequest) {
     const browser_name       = (formData.get('browser_name')       as string | null) || null
     const device_fingerprint = (formData.get('device_fingerprint') as string | null) || null
     const phone_type         = (formData.get('phone_type')         as string | null) || null
+    // Sender's device language (navigator.language), falling back to Accept-Language.
+    const rawLanguage =
+      (formData.get('sender_language') as string | null) ||
+      req.headers.get('accept-language')?.split(',')[0]?.split(';')[0] ||
+      null
+    const sender_language = rawLanguage && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(rawLanguage.trim())
+      ? rawLanguage.trim().slice(0, 35)
+      : null
 
     // If coordinates or city are missing, fallback to IP-based lookup
     if (!latitude || !longitude || !city) {
@@ -119,9 +127,7 @@ export async function POST(req: NextRequest) {
     // 3) Insert
     const messageId = randomUUID().slice(0, 12)
 
-    const { error: insertError } = await supabaseAdmin
-      .from(TABLE)
-      .insert({
+    const row: Record<string, any> = {
         to_user: receiverId,
         type: imageUrl ? 'image' : 'text_message',
         from_user: null,
@@ -139,7 +145,17 @@ export async function POST(req: NextRequest) {
         browser_name,
         device_fingerprint,
         phone_type,
-      })
+        sender_language,
+      }
+
+    let { error: insertError } = await supabaseAdmin.from(TABLE).insert(row)
+
+    // Database not migrated yet (supabase/migrations/0007): save the message without the language.
+    if (insertError && /sender_language/.test(insertError.message)) {
+      logErr('sender_language column missing, retrying without it')
+      const { sender_language: _omit, ...rest } = row
+      ;({ error: insertError } = await supabaseAdmin.from(TABLE).insert(rest))
+    }
 
     if (insertError) {
       console.error('[messages] insert error:', insertError)

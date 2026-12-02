@@ -515,6 +515,7 @@ export default function SendMessagePage() {
     if (browserRef.current)     formData.append('browser_name',       browserRef.current)
     if (fingerprintRef.current) formData.append('device_fingerprint', fingerprintRef.current)
     if (phoneTypeRef.current)   formData.append('phone_type',         phoneTypeRef.current)
+    if (typeof navigator !== 'undefined' && navigator.language) formData.append('sender_language', navigator.language)
 
     const response = await fetch('/api/messages', { method: 'POST', body: formData, signal: controller.signal })
     if (!response.ok) {
