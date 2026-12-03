@@ -1,16 +1,17 @@
--- Migration 0006: notify web-only ("ghost") chatters when they receive a chat message.
+-- Migration 0006: email web-only ("ghost") chatters when they receive a chat message.
 --
 -- A ghost is a users_table row with is_profile_complete = false (or an empty username):
 -- someone who started a chat from a /send link on the website without installing the app.
--- They have no FCM token, so the existing app push never reaches them.
+-- They have no FCM token, so the app push never reaches them; this emails them instead.
 --
--- On every conversation_messages insert whose recipient is a ghost, this calls the
--- `notify_ghost_chat_message` edge function, which sends a OneSignal web push and a
--- Resend email (email throttled per conversation, see claim_ghost_email_slot).
+-- Everything runs inside Postgres (pg_net, async), so no edge function deploy is needed.
+-- Emails are throttled to one per conversation every 30 minutes.
 --
--- The Resend API key is read from Vault (secret name: resend_api_key) unless the edge
--- function has a RESEND_API_KEY secret. Create it once with:
---   select vault.create_secret('<key>', 'resend_api_key');
+-- Needs the Resend API key in Vault, once (Supabase > Project Settings > Vault, or SQL):
+--   select vault.create_secret('<new resend key>', 'resend_api_key');
+-- Until that secret exists the trigger does nothing (messages are never blocked).
+--
+-- Safe to run more than once. Additive only: one new table, new functions, one new trigger.
 
 -- 1. Email cooldown bookkeeping -------------------------------------------------------
 create table if not exists public.ghost_notification_state (
@@ -20,10 +21,10 @@ create table if not exists public.ghost_notification_state (
   primary key (user_id, conversation_id)
 );
 alter table public.ghost_notification_state enable row level security;
--- No policies: only the service role (edge function) touches it.
+-- No policies: only the trigger (security definer) touches it.
 
--- Returns true (and records the send) when no email went out for this conversation
--- in the last p_cooldown_minutes; false otherwise. Atomic, so parallel calls send once.
+-- True (and records the send) when no email went out for this conversation in the
+-- last p_cooldown_minutes; false otherwise. Atomic, so parallel inserts send once.
 create or replace function public.claim_ghost_email_slot(
   p_user_id uuid,
   p_conversation_id uuid,
@@ -46,57 +47,116 @@ begin
 end;
 $$;
 revoke all on function public.claim_ghost_email_slot(uuid, uuid, int) from public, anon, authenticated;
-grant execute on function public.claim_ghost_email_slot(uuid, uuid, int) to service_role;
 
--- Lets the edge function read the Resend key from Vault (service role only).
-create or replace function public.get_resend_api_key()
+create or replace function public.tbh_html_escape(s text)
 returns text
 language sql
-security definer
-set search_path = public, vault
+immutable
 as $$
-  select decrypted_secret from vault.decrypted_secrets where name = 'resend_api_key' limit 1;
+  select replace(replace(replace(replace(replace(coalesce(s, ''),
+    '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;'), '''', '&#39;');
 $$;
-revoke all on function public.get_resend_api_key() from public, anon, authenticated;
-grant execute on function public.get_resend_api_key() to service_role;
 
 -- 2. Trigger ----------------------------------------------------------------------------
 create or replace function public.notify_ghost_conversation_message()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = public, extensions, vault
 as $$
 declare
-  recipient_user_id uuid;
-  recipient_is_ghost boolean;
+  recipient_id    uuid;
+  recipient_email text;
+  is_ghost        boolean;
+  sender_name     text;
+  preview         text;
+  chat_url        text;
+  resend_key      text;
+  html            text;
 begin
   if new.conversation_id is null or new.sender_id is null then
     return new;
   end if;
 
   select case when c.participant_1 = new.sender_id then c.participant_2 else c.participant_1 end
-    into recipient_user_id
+    into recipient_id
     from public.conversations c
    where c.id = new.conversation_id;
 
-  if recipient_user_id is null or recipient_user_id = new.sender_id then
+  if recipient_id is null or recipient_id = new.sender_id then
     return new;
   end if;
 
-  select (u.is_profile_complete = false or coalesce(u.username, '') = '')
-    into recipient_is_ghost
+  select u.email, (u.is_profile_complete = false or coalesce(u.username, '') = '')
+    into recipient_email, is_ghost
     from public.users_table u
-   where u.user_id = recipient_user_id;
+   where u.user_id = recipient_id;
 
-  if coalesce(recipient_is_ghost, false) then
-    perform net.http_post(
-      url := 'https://xtbnfcxukzvvdhgkcuhz.supabase.co/functions/v1/notify_ghost_chat_message',
-      body := jsonb_build_object('message_id', new.id),
-      headers := jsonb_build_object('Content-Type', 'application/json'),
-      timeout_milliseconds := 8000
-    );
+  if not coalesce(is_ghost, false) or coalesce(btrim(recipient_email), '') = '' then
+    return new;
   end if;
+
+  select decrypted_secret into resend_key
+    from vault.decrypted_secrets
+   where name = 'resend_api_key'
+   limit 1;
+  if resend_key is null then
+    return new;  -- not configured yet
+  end if;
+
+  -- One email per conversation every 30 minutes.
+  if not public.claim_ghost_email_slot(recipient_id, new.conversation_id, 30) then
+    return new;
+  end if;
+
+  select coalesce('@' || nullif(u.username, ''), 'Quelqu''un')
+    into sender_name
+    from public.users_table u
+   where u.user_id = new.sender_id;
+  sender_name := coalesce(sender_name, 'Quelqu''un');
+
+  preview := nullif(btrim(coalesce(new.content, '')), '');
+  if preview is null then
+    preview := case when new.gif_url is not null then 'GIF'
+                    when new.image_url is not null then '📷 Photo'
+                    else 'Nouveau message' end;
+  elsif length(preview) > 120 then
+    preview := left(preview, 117) || '…';
+  end if;
+
+  chat_url := 'https://tbht.link/chat?c=' || new.conversation_id::text;
+
+  html :=
+    '<div style="background:#000;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,''Segoe UI'',Roboto,sans-serif;">'
+    || '<div style="max-width:460px;margin:0 auto;background:#0d0d0f;border:1px solid #222;border-radius:24px;padding:32px 24px;color:#fff;">'
+    || '<p style="text-align:center;font-size:28px;font-weight:800;letter-spacing:-0.03em;margin:0 0 4px;color:#fff;">TBH</p>'
+    || '<p style="text-align:center;color:#888;font-size:13px;margin:0 0 28px;">Conversations anonymes</p>'
+    || '<p style="font-size:17px;font-weight:700;margin:0 0 14px;text-align:center;color:#fff;">'
+    || public.tbh_html_escape(sender_name) || ' t''a répondu 💬</p>'
+    || '<div style="background:#1a1a1d;border-radius:16px;padding:18px;margin:0 0 24px;">'
+    || '<p style="font-size:15px;color:#ddd;margin:0;line-height:1.5;">' || public.tbh_html_escape(preview) || '</p></div>'
+    || '<div style="text-align:center;margin:0 0 24px;"><a href="' || chat_url
+    || '" style="display:inline-block;background:#fff;color:#000;font-weight:800;font-size:15px;padding:14px 30px;border-radius:99px;text-decoration:none;">Lire et répondre</a></div>'
+    || '<p style="font-size:12px;color:#777;text-align:center;margin:0;">Tu veux tes propres discussions anonymes ? '
+    || '<a href="https://play.google.com/store/apps/details?id=com.tbhonest.app" style="color:#fff;">Télécharge TBH sur Android</a></p>'
+    || '<p style="font-size:11px;color:#555;text-align:center;margin:16px 0 0;">'
+    || public.tbh_html_escape(sender_name) || ' replied to your anonymous chat on TBH.</p>'
+    || '</div></div>';
+
+  perform net.http_post(
+    url     := 'https://api.resend.com/emails',
+    headers := jsonb_build_object(
+      'Content-Type',  'application/json',
+      'Authorization', 'Bearer ' || resend_key
+    ),
+    body    := jsonb_build_object(
+      'from',    'TBH <no-reply@tbhonest.net>',
+      'to',      jsonb_build_array(recipient_email),
+      'subject', sender_name || ' t''a répondu sur TBH 💬',
+      'html',    html
+    ),
+    timeout_milliseconds := 8000
+  );
 
   return new;
 exception when others then
@@ -110,44 +170,3 @@ drop trigger if exists trg_notify_ghost_conversation_message on public.conversat
 create trigger trg_notify_ghost_conversation_message
   after insert on public.conversation_messages
   for each row execute function public.notify_ghost_conversation_message();
-
--- 3. Stop the generic "New TBH Message" OneSignal push for ghosts (they now get the
---    chat-specific one above, which opens the right conversation on the website).
-create or replace function public.notify_conversation_message_insert()
-returns trigger
-language plpgsql
-as $$
-declare
-  recipient_user_id uuid;
-begin
-  if new.conversation_id is null or new.sender_id is null then
-    return new;
-  end if;
-
-  select case when c.participant_1 = new.sender_id then c.participant_2 else c.participant_1 end
-    into recipient_user_id
-    from public.conversations c
-   where c.id = new.conversation_id;
-
-  if recipient_user_id is null then
-    return new;
-  end if;
-
-  if exists (
-    select 1 from public.users_table u
-     where u.user_id = recipient_user_id
-       and (u.is_profile_complete = false or coalesce(u.username, '') = '')
-  ) then
-    return new;
-  end if;
-
-  perform net.http_post(
-    url := 'https://xtbnfcxukzvvdhgkcuhz.supabase.co/functions/v1/send_message_notifications',
-    body := jsonb_build_object('record', jsonb_build_object('to_user', recipient_user_id)),
-    headers := '{"Content-Type": "application/json"}'::jsonb,
-    timeout_milliseconds := 2000
-  );
-
-  return new;
-end;
-$$;
