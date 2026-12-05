@@ -9,6 +9,7 @@ import GifPicker, { GifResult } from './GifPicker'
 import ImageEditor from './ImageEditor'
 import { useTranslation } from '@/lib/i18n'
 import { extractPhotoUrls } from '@/lib/chatImages'
+import { startShare } from '@/lib/shareTracking'
 import { UserProfile } from '@/types'
 
 type Conversation = {
@@ -1435,6 +1436,7 @@ export default function ChatPage({
   const handleShareChatCard = async () => {
     if (!selected || msgs.length === 0) return
     setShareCardBusy(true)
+    const track = startShare({ contentType: 'chat', platform: 'system' })
     try {
       const title = convDisplayName(selected)
       const blob = await generateChatShareCard({
@@ -1461,6 +1463,7 @@ export default function ChatPage({
 
       if (navigator.share && navigator.canShare?.(shareData)) {
         await navigator.share(shareData)
+        track.outcome('share_sheet')
       } else {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -1470,8 +1473,10 @@ export default function ChatPage({
         a.click()
         document.body.removeChild(a)
         setTimeout(() => URL.revokeObjectURL(url), 30000)
+        track.outcome('download')
       }
     } catch (error) {
+      track.error(error)
       console.error('Share chat card failed', error)
     } finally {
       setShareCardBusy(false)

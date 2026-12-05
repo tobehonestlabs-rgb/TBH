@@ -6,6 +6,7 @@ import { UserProfile } from '@/types'
 import Link from 'next/link'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { useTranslation } from '@/lib/i18n'
+import { startShare } from '@/lib/shareTracking'
 
 type Props = { profile: UserProfile | null }
 
@@ -713,6 +714,8 @@ export default function SharePage({ profile }: Props) {
     if (!profile) return
     setPendingPlatform('snapchat')
     setGenerating(true)
+    // We copy the link, save the card and launch Snapchat: no confirmation comes back.
+    const track = startShare({ contentType: 'profile_link', platform: 'snapchat' })
 
     try {
       const markShared = () =>
@@ -776,6 +779,7 @@ export default function SharePage({ profile }: Props) {
 
       setSnapToast(true)
       setTimeout(() => setSnapToast(false), 4000)
+      track.stage('opened', 'snapchat_deeplink')
 
       // 3. Directly launch Snapchat native app (avoids web scan & App Store redirect loop!)
       const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
@@ -809,18 +813,26 @@ export default function SharePage({ profile }: Props) {
     const markShared = () =>
       setSharedPlatforms(prev => prev.includes(platform) ? prev : [...prev, platform])
 
-    if (navigator.share && navigator.canShare?.(shareData)) {
-      await navigator.share(shareData)
+    const track = startShare({ contentType: 'profile_link', platform })
+    try {
+      if (navigator.share && navigator.canShare?.(shareData)) {
+        await navigator.share(shareData)
+        track.outcome('share_sheet')
+        markShared()
+        return
+      }
+      // No Web Share (desktop): download the card so it can be posted by hand
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = filename
+      document.body.appendChild(a); a.click(); document.body.removeChild(a)
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      track.outcome('download')
       markShared()
-      return
+    } catch (e) {
+      track.error(e)
+      throw e
     }
-    // No Web Share (desktop): download the card so it can be posted by hand
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = filename
-    document.body.appendChild(a); a.click(); document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 30000)
-    markShared()
   }
 
   // Called from a fresh button tap → fresh gesture context → navigator.share works on iOS
@@ -838,6 +850,7 @@ export default function SharePage({ profile }: Props) {
 
   const handleCopy = async () => {
     if (!shareLink) return
+    const track = startShare({ contentType: 'profile_link', platform: 'copy_link' })
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareLink)
@@ -851,7 +864,8 @@ export default function SharePage({ profile }: Props) {
       }
       setCopied(true)
       setTimeout(() => setCopied(false), 500)
-    } catch (e) { console.error('Copy failed', e) }
+      track.stage('opened', 'clipboard')
+    } catch (e) { track.error(e); console.error('Copy failed', e) }
   }
 
   // Tapping a network is the entry point now: pick format, pick colour, share.
