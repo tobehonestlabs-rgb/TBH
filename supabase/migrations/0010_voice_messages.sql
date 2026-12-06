@@ -58,8 +58,8 @@ create trigger trg_enforce_voice_message_sender
   for each row execute function public.enforce_voice_message_sender();
 
 -- Private bucket: 2 MB max (60 s of AAC/Opus is ~0.5 MB), audio types only.
--- No storage.objects policies are added, so anon/authenticated clients can't read or write
--- it directly; only the server (service role) uploads and signs URLs.
+-- Uploads go through the web API (service role). The only client policy is read access for the
+-- two participants, so the Android app can create a signed URL to play a voice note.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'chat_voice', 'chat_voice', false, 2097152,
@@ -69,3 +69,17 @@ on conflict (id) do update
   set public = excluded.public,
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
+
+-- Path layout: <sender_id>/<conversation_id>/<file>. A participant of that conversation may read.
+drop policy if exists "chat_voice participants read" on storage.objects;
+create policy "chat_voice participants read"
+  on storage.objects for select
+  to authenticated
+  using (
+    bucket_id = 'chat_voice'
+    and exists (
+      select 1 from public.conversations c
+       where c.id::text = (storage.foldername(name))[2]
+         and auth.uid() in (c.participant_1, c.participant_2)
+    )
+  );
