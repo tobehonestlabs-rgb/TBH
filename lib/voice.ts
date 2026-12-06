@@ -9,7 +9,7 @@ export const VOICE_BUCKET = 'chat_voice'
 export const VOICE_MAX_DURATION_MS = 60_000
 export const VOICE_MAX_BYTES = 2 * 1024 * 1024
 export const VOICE_SIGNED_URL_TTL_S = 60 * 60
-export const VOICE_PREVIEW_TEXT = '🎤 Voice message'
+export const VOICE_PREVIEW_TEXT = 'Voice message'
 
 const MIME_TO_EXT: Record<string, string> = {
   'audio/mp4': 'm4a',

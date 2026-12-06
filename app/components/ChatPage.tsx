@@ -2149,7 +2149,9 @@ export default function ChatPage({
                         ? (t.voiceTooLarge || 'That recording is too large to send.')
                         : (t.voiceUnsupported || 'Voice messages are not supported in this browser.')}
                 </span>
-                <button type="button" onClick={voice.clearError} className="ml-2 text-[#8E8E93]" aria-label="Close">✕</button>
+                <button type="button" onClick={voice.clearError} className="ml-2 text-[#8E8E93]" aria-label="Close">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/></svg>
+                </button>
               </div>
             )}
 

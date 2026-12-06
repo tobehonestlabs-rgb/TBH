@@ -50,7 +50,7 @@ function escapeHtml(s: string): string {
 function previewOf(msg: any): string {
   const text = typeof msg.content === 'string' ? msg.content.trim() : ''
   if (text) return text.length > 120 ? text.slice(0, 117) + '…' : text
-  if (msg.audio_path) return '🎤 Message vocal'
+  if (msg.audio_path) return 'Message vocal'
   if (msg.gif_url) return 'GIF'
   if (msg.image_url || (Array.isArray(msg.photos) && msg.photos.length)) return '📷 Photo'
   return 'Nouveau message'
