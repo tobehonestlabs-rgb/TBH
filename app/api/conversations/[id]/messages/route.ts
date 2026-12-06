@@ -2,6 +2,26 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { createClient } from '@supabase/supabase-js'
 import { extractPhotoUrls } from '@/lib/chatImages'
+import {
+  VOICE_BUCKET, VOICE_PREVIEW_TEXT, VOICE_SIGNED_URL_TTL_S,
+  isOwnVoicePath, normalizeAudioMime, parseDurationMs,
+} from '@/lib/voice'
+
+/** Adds a short-lived signed `audio_url` to every voice message (the bucket is private). */
+async function withSignedAudio<T extends { audio_path?: string | null }>(messages: T[]): Promise<(T & { audio_url: string | null })[]> {
+  const paths = messages.map(m => m.audio_path).filter((p): p is string => !!p)
+  const signed: Record<string, string> = {}
+  if (paths.length > 0) {
+    const { data, error } = await supabaseAdmin.storage
+      .from(VOICE_BUCKET)
+      .createSignedUrls(paths, VOICE_SIGNED_URL_TTL_S)
+    if (error) console.error('[voice] signing failed:', error)
+    for (const row of data ?? []) {
+      if (row.path && row.signedUrl) signed[row.path] = row.signedUrl
+    }
+  }
+  return messages.map(m => ({ ...m, audio_url: m.audio_path ? signed[m.audio_path] ?? null : null }))
+}
 import { requireConversationParticipant } from '@/lib/conversationAccess'
 
 const MAX_CONTENT_LENGTH = 1000
@@ -57,7 +77,7 @@ export async function GET(
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    const messages = (data ?? []).map((msg: any) => {
+    const normalized = (data ?? []).map((msg: any) => {
       const parsedPhotos = extractPhotoUrls(msg.photos, msg.image_url)
       return {
         ...msg,
@@ -65,6 +85,8 @@ export async function GET(
         image_url: msg.image_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null),
       }
     })
+
+    const messages = await withSignedAudio(normalized)
 
     return NextResponse.json({ messages })
   } catch (e: any) {
@@ -104,7 +126,10 @@ export async function POST(
     const denied = await requireConversationParticipant(id, user.id)
     if (denied) return denied
 
-    const { content, gif_url, image_url, photos, reply_to_id, reply_to_content } = await req.json()
+    const {
+      content, gif_url, image_url, photos, reply_to_id, reply_to_content,
+      audio_path, audio_duration_ms, audio_mime,
+    } = await req.json()
 
     if (typeof content === 'string' && content.length > MAX_CONTENT_LENGTH) {
       return NextResponse.json({ error: 'Message too long' }, { status: 400 })
@@ -114,9 +139,30 @@ export async function POST(
     const hasText = content?.trim()?.length > 0
     const hasGif = !!gif_url
     const hasPhotos = extractedPhotos.length > 0
+    const hasAudio = !!audio_path
 
-    if (!hasText && !hasGif && !hasPhotos) {
+    if (!hasText && !hasGif && !hasPhotos && !hasAudio) {
       return NextResponse.json({ error: 'Empty message' }, { status: 400 })
+    }
+
+    let voice: { path: string; duration: number; mime: string } | null = null
+    if (hasAudio) {
+      // Voice is owner-only: the anonymous side (participant_2) would be recognised by their voice.
+      // The DB trigger from migration 0010 enforces the same rule.
+      const { data: conv } = await supabaseAdmin
+        .from('conversations')
+        .select('participant_1')
+        .eq('id', id)
+        .maybeSingle()
+      if (!conv || conv.participant_1 !== user.id) {
+        return NextResponse.json({ error: 'voice_not_allowed' }, { status: 403 })
+      }
+      const duration = parseDurationMs(audio_duration_ms)
+      const mime = normalizeAudioMime(audio_mime)
+      if (!isOwnVoicePath(audio_path, user.id, id) || duration === null || !mime) {
+        return NextResponse.json({ error: 'Invalid voice message' }, { status: 400 })
+      }
+      voice = { path: audio_path, duration, mime }
     }
 
     const insertData: Record<string, any> = {
@@ -131,6 +177,11 @@ export async function POST(
     if (hasPhotos) {
       insertData.photos = extractedPhotos
       insertData.image_url = extractedPhotos[0]
+    }
+    if (voice) {
+      insertData.audio_path = voice.path
+      insertData.audio_duration_ms = voice.duration
+      insertData.audio_mime = voice.mime
     }
 
     const { data, error } = await supabaseAdmin
@@ -148,6 +199,7 @@ export async function POST(
     if (hasText) lastMessageText = content.trim()
     else if (hasGif) lastMessageText = 'GIF'
     else if (hasPhotos) lastMessageText = 'Photo'
+    else if (voice) lastMessageText = VOICE_PREVIEW_TEXT
 
     await supabaseAdmin
       .from('conversations')
@@ -162,11 +214,11 @@ export async function POST(
     // replies sent from the Android app. See supabase/migrations/0006.
 
     const parsedPhotos = extractPhotoUrls(data?.photos, data?.image_url)
-    const normalizedMessage = data ? {
+    const normalizedMessage = data ? (await withSignedAudio([{
       ...data,
       photos: parsedPhotos,
       image_url: data.image_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null),
-    } : data
+    }]))[0] : data
 
     return NextResponse.json({ message: normalizedMessage })
   } catch (e: any) {
