@@ -11,6 +11,9 @@ import { useTranslation } from '@/lib/i18n'
 import { extractPhotoUrls } from '@/lib/chatImages'
 import { startShare } from '@/lib/shareTracking'
 import { UserProfile } from '@/types'
+import { VOICE_PREVIEW_TEXT, formatVoiceDuration } from '@/lib/voice'
+import VoicePlayer from './voice/VoicePlayer'
+import { useVoiceRecorder, isVoiceRecordingSupported } from './voice/useVoiceRecorder'
 
 type Conversation = {
   id: string
@@ -36,6 +39,10 @@ type ConvMsg = {
   is_read: boolean
   reply_to_id?: string | null
   reply_to_content?: string | null
+  audio_path?: string | null
+  audio_url?: string | null
+  audio_duration_ms?: number | null
+  audio_mime?: string | null
   // Client-only fields for messages that are not confirmed by the server yet
   _status?: 'sending' | 'failed'
   _payload?: OutgoingPayload
@@ -46,6 +53,12 @@ type OutgoingPayload = {
   gif_url?: string
   reply_to_id: string | null
   reply_to_content: string | null
+  // Voice note (owner only). `voice` is the local recording, uploaded on first delivery;
+  // once uploaded, audio_path is kept so a retry does not upload it again.
+  voice?: Blob
+  audio_path?: string
+  audio_duration_ms?: number
+  audio_mime?: string
 }
 
 /**
@@ -59,7 +72,8 @@ function mergeIncoming(prev: ConvMsg[], incoming: ConvMsg): ConvMsg[] | null {
     m._status === 'sending' &&
     m.sender_id === incoming.sender_id &&
     (m.content ?? '') === (incoming.content ?? '') &&
-    (m.gif_url ?? null) === (incoming.gif_url ?? null)
+    (m.gif_url ?? null) === (incoming.gif_url ?? null) &&
+    !!(m._payload?.voice || m._payload?.audio_path) === !!incoming.audio_path
   )
   if (pendingIdx >= 0) {
     const next = prev.slice()
@@ -288,7 +302,7 @@ async function generateChatShareCard({
       }
 
       ctx.font = '500 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      const text = (m.content || '').trim() || '...'
+      const text = (m.content || '').trim() || (m.audio_path ? VOICE_PREVIEW_TEXT : '...')
       const lines = wrapChatText(ctx, text, maxTextW)
       const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width))
 
@@ -492,6 +506,7 @@ function MessageBubbleRow({
   onReply,
   onOpenFull,
   onRetry,
+  onRefreshAudio,
   isAnimated,
   t,
 }: {
@@ -505,6 +520,7 @@ function MessageBubbleRow({
   onReply: (m: ConvMsg) => void
   onOpenFull: (url: string) => void
   onRetry: (m: ConvMsg) => void
+  onRefreshAudio: (m: ConvMsg) => void
   isAnimated: boolean
   t: any
 }) {
@@ -632,6 +648,40 @@ function MessageBubbleRow({
             loading="lazy"
             decoding="async"
             className="w-full block min-h-[120px] bg-black/5"
+          />
+        </div>
+      ) : (m.audio_path || m.audio_url) ? (
+        <div
+          className="max-w-[82%] sm:max-w-[75%] shadow-sm overflow-hidden flex flex-col transition-all"
+          style={{
+            background: isMine
+              ? 'linear-gradient(145deg, #000000 0%, #303030 100%)'
+              : '#F2F2F4',
+            borderRadius: bubbleRadius,
+          }}
+        >
+          {m.reply_to_content && (
+            <div
+              onClick={() => scrollToRepliedMessage(m.reply_to_id)}
+              className={`px-3.5 pt-2 pb-2 cursor-pointer transition-colors border-b select-none ${
+                isMine
+                  ? 'bg-white/[0.08] hover:bg-white/[0.14] border-white/15'
+                  : 'bg-black/[0.05] hover:bg-black/[0.08] border-black/[0.08]'
+              }`}
+            >
+              <p
+                className={`text-[12px] leading-snug line-clamp-2 ${isMine ? 'text-white/90' : 'text-[#1C1C1E]'}`}
+                style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+              >
+                {cleanReplyPreview(m.reply_to_content)}
+              </p>
+            </div>
+          )}
+          <VoicePlayer
+            src={m.audio_url}
+            durationMs={m.audio_duration_ms}
+            dark={isMine}
+            onExpired={m._status ? undefined : () => onRefreshAudio(m)}
           />
         </div>
       ) : photoUrls.length > 0 ? (
@@ -827,6 +877,14 @@ export default function ChatPage({
   const [loadingMsgs, setLoadingMsgs] = useState(false)
   const [input, setInput]           = useState('')
   const [sending, setSending]       = useState(false)
+  const voice = useVoiceRecorder()
+  const [voiceSupported, setVoiceSupported] = useState(false)
+  useEffect(() => { setVoiceSupported(isVoiceRecordingSupported()) }, [])
+  // Voice notes are for the account owner only (participant_1): the anonymous side would be
+  // recognised by their voice. The API and the database enforce this too.
+  const canSendVoice = voiceSupported && !!selected && !!myUserId && selected.participant_1 === myUserId
+  const voiceCancel = voice.cancel
+  useEffect(() => { voiceCancel() }, [selected?.id, voiceCancel])
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
   const [showImageFull, setShowImageFull] = useState(false)
   const [fullImageUrl, setFullImageUrl] = useState<string | null>(null)
@@ -1220,6 +1278,7 @@ export default function ChatPage({
           return merged
         })
         setPeerTyping(false)
+        if (newMsg.audio_path && !newMsg.audio_url) refreshAudioUrlRef.current(newMsg)
         setTimeout(() => scrollToBottom(true), 50)
         setMyUserId(uid => {
           if (uid && newMsg.sender_id !== uid) {
@@ -1348,27 +1407,46 @@ export default function ChatPage({
   }, [])
 
   const replyPreviewOf = (m: ConvMsg) =>
-    m.content || (m.photos?.length ? 'Photo' : m.gif_url ? 'GIF' : 'Message')
+    m.content || (m.photos?.length ? 'Photo' : m.gif_url ? 'GIF' : m.audio_path ? VOICE_PREVIEW_TEXT : 'Message')
 
   // Sends a text or GIF message. The bubble shows right away; if the request fails
   // it stays in the list marked "Non envoyé · Réessayer" instead of vanishing.
   const deliverMessage = async (convId: string, tempId: string, payload: OutgoingPayload) => {
     setMsgs(prev => prev.map(m => m.id === tempId ? { ...m, _status: 'sending' as const } : m))
     try {
+      if (payload.voice && !payload.audio_path) {
+        const form = new FormData()
+        form.append('file', payload.voice, `voice.${payload.audio_mime?.includes('mp4') ? 'm4a' : 'webm'}`)
+        form.append('conversation_id', convId)
+        const up = await apiFetch('/api/upload-voice', { method: 'POST', body: form })
+        const upData = await up.json().catch(() => ({}))
+        if (!up.ok || !upData?.path) throw new Error(upData?.error || `HTTP ${up.status}`)
+        payload = { ...payload, audio_path: upData.path, audio_mime: upData.mime || payload.audio_mime }
+        const uploaded = payload
+        setMsgs(prev => prev.map(m => m.id === tempId ? { ...m, _payload: uploaded } : m))
+      }
+      const { voice: _localVoice, ...body } = payload
       const r = await apiFetch(`/api/conversations/${convId}/messages`, {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(body),
       })
       const data = await r.json().catch(() => ({}))
       if (!r.ok || !data?.message) throw new Error(data?.error || `HTTP ${r.status}`)
       const message: ConvMsg = data.message
 
       // Realtime or polling may already have put the server copy in the list
-      setMsgs(prev => prev.some(m => m.id === message.id)
-        ? prev.filter(m => m.id !== tempId)
-        : prev.map(m => m.id === tempId ? message : m))
+      setMsgs(prev => {
+        const temp = prev.find(m => m.id === tempId)
+        if (temp?.audio_url?.startsWith('blob:')) {
+          const localUrl = temp.audio_url
+          setTimeout(() => URL.revokeObjectURL(localUrl), 1000)
+        }
+        return prev.some(m => m.id === message.id)
+          ? prev.filter(m => m.id !== tempId)
+          : prev.map(m => m.id === tempId ? message : m)
+      })
       setConvs(prev => prev.map(c => c.id === convId
-        ? { ...c, last_message: payload.content || (payload.gif_url ? 'GIF' : 'Message'), last_message_at: new Date().toISOString(), last_sender_id: myUserIdRef.current }
+        ? { ...c, last_message: payload.content || (payload.gif_url ? 'GIF' : payload.audio_path ? VOICE_PREVIEW_TEXT : 'Message'), last_message_at: new Date().toISOString(), last_sender_id: myUserIdRef.current }
         : c))
       setLastSeenAt(prev => {
         const next = { ...prev, [convId]: Date.now() }
@@ -1386,7 +1464,7 @@ export default function ChatPage({
     }
   }
 
-  const queueMessage = (payload: OutgoingPayload) => {
+  const queueMessage = (payload: OutgoingPayload, localAudioUrl?: string) => {
     const conv = selectedRef.current
     if (!conv) return
     const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -1399,6 +1477,9 @@ export default function ChatPage({
       is_read: false,
       reply_to_id: payload.reply_to_id,
       reply_to_content: payload.reply_to_content,
+      audio_url: localAudioUrl ?? null,
+      audio_duration_ms: payload.audio_duration_ms ?? null,
+      audio_mime: payload.audio_mime ?? null,
       _status: 'sending',
       _payload: payload,
     }
@@ -1449,6 +1530,40 @@ export default function ChatPage({
       reply_to_content: currentReply ? replyPreviewOf(currentReply) : null,
     })
   }
+
+  const sendVoice = () => {
+    if (!selected) return
+    const draft = voice.take()
+    if (!draft) return
+    const currentReply = replyingTo
+    setReplyingTo(null)
+    queueMessage({
+      voice: draft.blob,
+      audio_mime: draft.mime,
+      audio_duration_ms: draft.durationMs,
+      reply_to_id: currentReply?.id || null,
+      reply_to_content: currentReply ? replyPreviewOf(currentReply) : null,
+    }, draft.url)
+  }
+
+  // Voice files are private; the API returns short-lived signed URLs. Messages that came
+  // in over realtime have no URL yet, and an open chat can outlive the URL, so fetch a fresh one.
+  const refreshAudioUrl = async (m: ConvMsg) => {
+    const conv = selectedRef.current
+    if (!conv || !m.audio_path) return
+    try {
+      const r = await apiFetch(`/api/conversations/${conv.id}/messages?after=${encodeURIComponent(m.created_at)}`)
+      const d = await r.json().catch(() => ({}))
+      const fresh = (d.messages ?? []).find((x: ConvMsg) => x.id === m.id)
+      if (fresh?.audio_url) {
+        setMsgs(prev => prev.map(x => x.id === m.id ? { ...x, audio_url: fresh.audio_url } : x))
+      }
+    } catch (err) {
+      console.error('Voice URL refresh error:', err)
+    }
+  }
+  const refreshAudioUrlRef = useRef(refreshAudioUrl)
+  refreshAudioUrlRef.current = refreshAudioUrl
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -1944,6 +2059,7 @@ export default function ChatPage({
                         }}
                         onOpenFull={openFullImage}
                         onRetry={retryMessage}
+                        onRefreshAudio={refreshAudioUrl}
                         isAnimated={animatingIds.has(m.id)}
                         t={t}
                       />
@@ -2006,7 +2122,7 @@ export default function ChatPage({
                       Réponse à {replyingTo.sender_id === myUserId ? 'vous-même' : 'ce message'}
                     </p>
                     <p className="text-[#8E8E93] truncate">
-                      {replyingTo.content || (replyingTo.photos?.length ? 'Photo' : replyingTo.gif_url ? 'GIF' : 'Message')}
+                      {replyPreviewOf(replyingTo)}
                     </p>
                   </div>
                 </div>
@@ -2022,7 +2138,71 @@ export default function ChatPage({
               </div>
             )}
             
-            {/* The Unified Pill Bar with Auto-expanding Textarea */}
+            {voice.error && (
+              <div className="mb-2 pointer-events-auto flex items-center justify-between rounded-[14px] bg-white/95 px-3.5 py-2 border border-[#E8E8EC] text-[13px] text-[#0D0D0D]">
+                <span>
+                  {voice.error === 'permission'
+                    ? (t.voiceMicDenied || 'Allow microphone access to record a voice message.')
+                    : voice.error === 'too_short'
+                      ? (t.voiceTooShort || 'That recording was too short.')
+                      : voice.error === 'too_large'
+                        ? (t.voiceTooLarge || 'That recording is too large to send.')
+                        : (t.voiceUnsupported || 'Voice messages are not supported in this browser.')}
+                </span>
+                <button type="button" onClick={voice.clearError} className="ml-2 text-[#8E8E93]" aria-label="Close">✕</button>
+              </div>
+            )}
+
+            {voice.state.phase === 'recording' ? (
+              /* Recording in progress: cancel, live timer, stop */
+              <div className="pointer-events-auto flex items-center rounded-[24px] bg-[#F2F2F5] px-2 py-1.5 gap-2 shadow-[0_2px_12px_rgba(0,0,0,0.06)] border border-[#E8E8EC]">
+                <button
+                  type="button"
+                  onClick={voice.cancel}
+                  aria-label={t.cancel || 'Cancel'}
+                  className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform flex-shrink-0 hover:bg-black/[0.04]"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF3B30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+                </button>
+                <div className="flex-1 flex items-center gap-2 px-1">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#FF3B30] animate-pulse" />
+                  <span className="text-[15px] tabular-nums text-[#0D0D0D]">{formatVoiceDuration(voice.elapsedMs)}</span>
+                  <span className="text-[12px] text-[#8E8E93] ml-1">/ 1:00</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={voice.stop}
+                  aria-label={t.voiceStop || 'Stop recording'}
+                  className="w-9 h-9 rounded-full bg-[#FF3B30] flex items-center justify-center active:scale-90 transition-transform flex-shrink-0"
+                >
+                  <span className="w-3 h-3 rounded-[3px] bg-white" />
+                </button>
+              </div>
+            ) : voice.state.phase === 'preview' ? (
+              /* Preview before sending: listen, delete or send */
+              <div className="pointer-events-auto flex items-center rounded-[24px] bg-[#F2F2F5] px-2 py-1 gap-1.5 shadow-[0_2px_12px_rgba(0,0,0,0.06)] border border-[#E8E8EC]">
+                <button
+                  type="button"
+                  onClick={voice.cancel}
+                  aria-label={t.voiceDelete || 'Delete recording'}
+                  className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform flex-shrink-0 hover:bg-black/[0.04]"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF3B30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+                </button>
+                <div className="flex-1 min-w-0">
+                  <VoicePlayer src={voice.state.draft.url} durationMs={voice.state.draft.durationMs} dark={false} />
+                </div>
+                <button
+                  type="button"
+                  onClick={sendVoice}
+                  className="w-9 h-9 rounded-full bg-[#0D0D0D] flex items-center justify-center active:scale-90 transition-transform flex-shrink-0"
+                  title="Envoyer"
+                >
+                  <img src="/assets/send.svg" alt="Send" className="w-4 h-4 invert ml-0.5" />
+                </button>
+              </div>
+            ) : (
+            /* The Unified Pill Bar with Auto-expanding Textarea */
             <div className="pointer-events-auto flex items-end rounded-[24px] bg-[#F2F2F5] px-2 py-1.5 gap-1.5 shadow-[0_2px_12px_rgba(0,0,0,0.06)] border border-[#E8E8EC]">
               {/* Photo / Camera button */}
               <label
@@ -2078,7 +2258,22 @@ export default function ChatPage({
                 style={{ fontFamily: 'inherit' }}
               />
 
-              {/* Send button */}
+              {/* Mic button (account owner only) when there is nothing to send yet */}
+              {canSendVoice && !input.trim() && !imagePreview && !sending ? (
+              <button
+                type="button"
+                onClick={() => { voice.clearError(); setShowGifPicker(false); voice.start() }}
+                aria-label={t.voiceRecord || 'Record a voice message'}
+                className="w-9 h-9 rounded-full bg-[#0D0D0D] flex items-center justify-center active:scale-90 transition-transform flex-shrink-0 mb-0.5"
+                title={t.voiceRecord || 'Record a voice message'}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+              </button>
+              ) : (
+              /* Send button */
               <button
                 type="button"
                 onClick={() => {
@@ -2098,7 +2293,9 @@ export default function ChatPage({
                   <img src="/assets/send.svg" alt="Send" className="w-4 h-4 invert ml-0.5" />
                 )}
               </button>
+              )}
             </div>
+            )}
 
             {/* GIF sheet: sits under the input, like a keyboard replacement */}
             {showGifPicker && (

@@ -50,6 +50,7 @@ function escapeHtml(s: string): string {
 function previewOf(msg: any): string {
   const text = typeof msg.content === 'string' ? msg.content.trim() : ''
   if (text) return text.length > 120 ? text.slice(0, 117) + '…' : text
+  if (msg.audio_path) return '🎤 Message vocal'
   if (msg.gif_url) return 'GIF'
   if (msg.image_url || (Array.isArray(msg.photos) && msg.photos.length)) return '📷 Photo'
   return 'Nouveau message'
@@ -130,7 +131,7 @@ Deno.serve(async (req: Request) => {
   try {
     const { data: msg } = await supabase
       .from('conversation_messages')
-      .select('id, conversation_id, sender_id, content, gif_url, image_url, photos, created_at')
+      .select('id, conversation_id, sender_id, content, gif_url, image_url, photos, audio_path, created_at')
       .eq('id', messageId)
       .maybeSingle()
     if (!msg) return Response.json({ skipped: 'message not found' })
