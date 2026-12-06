@@ -218,6 +218,8 @@ export type T = {
   offlineTitle?: string
   offlineDesc?: string
   retryBtn?: string
+  sendFailed?: string
+  sendingMsg?: string
 }
 
 const en: T = {
@@ -436,6 +438,8 @@ const en: T = {
   offlineTitle: "You're offline",
   offlineDesc: 'Check your connection and try again.',
   retryBtn: 'Retry',
+  sendFailed: 'Not sent',
+  sendingMsg: 'Sending…',
 }
 
 const fr: T = {
@@ -654,6 +658,8 @@ const fr: T = {
   offlineTitle: 'Tu es hors ligne',
   offlineDesc: 'Vérifie ta connexion et réessaie.',
   retryBtn: 'Réessayer',
+  sendFailed: 'Non envoyé',
+  sendingMsg: 'Envoi…',
 }
 
 const es: T = {

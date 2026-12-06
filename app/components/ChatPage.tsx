@@ -36,6 +36,37 @@ type ConvMsg = {
   is_read: boolean
   reply_to_id?: string | null
   reply_to_content?: string | null
+  // Client-only fields for messages that are not confirmed by the server yet
+  _status?: 'sending' | 'failed'
+  _payload?: OutgoingPayload
+}
+
+type OutgoingPayload = {
+  content?: string
+  gif_url?: string
+  reply_to_id: string | null
+  reply_to_content: string | null
+}
+
+/**
+ * Adds a message that arrived from realtime or polling. If it is the server copy
+ * of one of our own pending messages, it replaces that pending bubble instead of
+ * showing twice. Returns null when the message is already in the list.
+ */
+function mergeIncoming(prev: ConvMsg[], incoming: ConvMsg): ConvMsg[] | null {
+  if (prev.some(m => m.id === incoming.id)) return null
+  const pendingIdx = prev.findIndex(m =>
+    m._status === 'sending' &&
+    m.sender_id === incoming.sender_id &&
+    (m.content ?? '') === (incoming.content ?? '') &&
+    (m.gif_url ?? null) === (incoming.gif_url ?? null)
+  )
+  if (pendingIdx >= 0) {
+    const next = prev.slice()
+    next[pendingIdx] = incoming
+    return next
+  }
+  return [...prev, incoming]
 }
 
 function timeAgo(iso: string): string {
@@ -74,6 +105,15 @@ function loadLastSeen(): Record<string, number> {
 }
 function saveLastSeen(n: Record<string, number>) {
   try { localStorage.setItem(LS_LASTSEEN, JSON.stringify(n)) } catch {}
+}
+
+// Giphy's CDN is fast and allows hotlinking; only other hosts go through our proxy.
+function gifSrc(url: string): string {
+  try {
+    const host = new URL(url).hostname
+    if (host === 'giphy.com' || host.endsWith('.giphy.com')) return url
+  } catch {}
+  return `/api/gif-proxy?url=${encodeURIComponent(url)}`
 }
 
 function cleanReplyPreview(text?: string | null): string {
@@ -451,6 +491,7 @@ function MessageBubbleRow({
   lastReadSentId,
   onReply,
   onOpenFull,
+  onRetry,
   isAnimated,
   t,
 }: {
@@ -463,6 +504,7 @@ function MessageBubbleRow({
   lastReadSentId?: string
   onReply: (m: ConvMsg) => void
   onOpenFull: (url: string) => void
+  onRetry: (m: ConvMsg) => void
   isAnimated: boolean
   t: any
 }) {
@@ -471,6 +513,7 @@ function MessageBubbleRow({
   const isDragging = useRef(false)
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (m._status) return // no swipe-to-reply on a message the server has not saved yet
     touchStartX.current = e.touches[0].clientX
     isDragging.current = true
   }
@@ -510,7 +553,7 @@ function MessageBubbleRow({
   return (
     <div
       id={`msg-${m.id}`}
-      className={`relative group flex flex-col ${isMine ? 'items-end' : 'items-start'} ${isPrevSame ? 'mt-1' : 'mt-2.5'} ${isAnimated ? 'msg-appear' : ''}`}
+      className={`relative group flex flex-col ${isMine ? 'items-end' : 'items-start'} ${isPrevSame ? 'mt-1' : 'mt-2.5'} ${isAnimated ? 'msg-appear' : ''} ${m._status === 'sending' ? 'opacity-60' : ''}`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -584,9 +627,11 @@ function MessageBubbleRow({
             </div>
           )}
           <img
-            src={`/api/gif-proxy?url=${encodeURIComponent(m.gif_url)}`}
+            src={gifSrc(m.gif_url)}
             alt="GIF"
-            className="w-full block"
+            loading="lazy"
+            decoding="async"
+            className="w-full block min-h-[120px] bg-black/5"
           />
         </div>
       ) : photoUrls.length > 0 ? (
@@ -728,14 +773,32 @@ function MessageBubbleRow({
       ) : null}
 
       {/* Message status (time, read, sent) */}
-      {(!isNextSame || isLastMine) && (
+      {(!isNextSame || isLastMine || m._status) && (
         <div className={`flex items-center gap-1 mt-1 px-1 ${isMine ? 'flex-row-reverse' : ''}`}>
           <span className="text-[10px] text-[#A0A0A5]">{formatMessageTime(m.created_at)}</span>
-          {isMine && m.id === lastReadSentId && (
-            <span className="text-[10px] text-[#2AC642] font-medium">{t.read || 'Lu'}</span>
-          )}
-          {isMine && m.id !== lastReadSentId && isLastMine && (
-            <span className="text-[10px] text-[#A0A0A5]">{t.sent || 'Envoyé'}</span>
+          {m._status === 'failed' ? (
+            <button
+              type="button"
+              onClick={() => onRetry(m)}
+              className="text-[11px] font-semibold text-[#FF3B30] flex items-center gap-1 active:opacity-60"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v6M12 16.5v.5" strokeLinecap="round" />
+              </svg>
+              {t.sendFailed || "Non envoyé"} · {t.retryBtn || 'Réessayer'}
+            </button>
+          ) : m._status === 'sending' ? (
+            <span className="text-[10px] text-[#A0A0A5]">{t.sendingMsg || 'Envoi…'}</span>
+          ) : (
+            <>
+              {isMine && m.id === lastReadSentId && (
+                <span className="text-[10px] text-[#2AC642] font-medium">{t.read || 'Lu'}</span>
+              )}
+              {isMine && m.id !== lastReadSentId && isLastMine && (
+                <span className="text-[10px] text-[#A0A0A5]">{t.sent || 'Envoyé'}</span>
+              )}
+            </>
           )}
         </div>
       )}
@@ -859,6 +922,9 @@ export default function ChatPage({
   const pollRef      = useRef<ReturnType<typeof setInterval> | null>(null)
   const listPollRef  = useRef<ReturnType<typeof setInterval> | null>(null)
   const selectedRef  = useRef<Conversation | null>(null)
+  const msgsRef      = useRef<ConvMsg[]>([])
+  const realtimeOkRef = useRef(false)
+  const pollNewMessagesRef = useRef<() => Promise<void>>(async () => {})
   const [animatingIds, setAnimatingIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -905,17 +971,32 @@ export default function ChatPage({
       checkUnread(list, loadLastSeen(), myUserIdRef.current)
     })
 
-    // Poll conversation list to detect new messages
-    listPollRef.current = setInterval(() => {
+    // Poll conversation list to detect new messages (was every 3 s, even in background)
+    const refreshList = () => {
       fetchConvs().then(list => {
         checkUnread(list, loadLastSeen(), myUserIdRef.current)
       })
-    }, 3000)
+    }
+    listPollRef.current = setInterval(() => {
+      if (document.hidden) return
+      refreshList()
+    }, 10000)
+
+    // Catch up right away when the user comes back to the app
+    const onVisible = () => {
+      if (document.hidden) return
+      refreshList()
+      if (selectedRef.current) pollNewMessagesRef.current()
+    }
+    document.addEventListener('visibilitychange', onVisible)
 
     return () => {
       if (listPollRef.current) clearInterval(listPollRef.current)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [fetchConvs, checkUnread])
+
+  useEffect(() => { msgsRef.current = msgs }, [msgs])
 
   // Re-check unread whenever convs, lastSeenAt, or myUserId change
   useEffect(() => {
@@ -971,10 +1052,59 @@ export default function ChatPage({
     return bT - aT
   })
 
+  const fetchNewMessages = async () => {
+    const conv = selectedRef.current
+    if (!conv) return
+    // Ask only for messages from 1 min before the newest confirmed one (the margin
+    // covers rows committed slightly out of order); duplicates are dropped by id.
+    const lastConfirmed = [...msgsRef.current].reverse().find(m => !m._status)
+    const after = lastConfirmed ? new Date(new Date(lastConfirmed.created_at).getTime() - 60_000).toISOString() : null
+    try {
+      const res = await apiFetch(`/api/conversations/${conv.id}/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`)
+      if (!res.ok) return
+      const data = await res.json()
+      if (selectedRef.current?.id !== conv.id) return
+      const fetched: ConvMsg[] = (data.messages ?? []).map((m: any) => {
+        const parsedPhotos = extractPhotoUrls(m.photos, m.image_url)
+        return {
+          ...m,
+          photos: parsedPhotos,
+          image_url: m.image_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null),
+        }
+      })
+      const readIds = new Set(fetched.filter(m => m.is_read).map(m => m.id))
+      setMsgs(prev => {
+        // Keep read receipts in sync too ("Lu" under the last sent message)
+        let next = prev.map(m => (!m.is_read && readIds.has(m.id)) ? { ...m, is_read: true } : m)
+        const added: string[] = []
+        for (const f of fetched) {
+          const merged = mergeIncoming(next, f)
+          if (!merged) continue
+          if (merged.length > next.length) added.push(f.id)
+          next = merged
+        }
+        if (added.length > 0) {
+          setAnimatingIds(ids => {
+            const s = new Set(ids)
+            added.forEach(id => s.add(id))
+            setTimeout(() => setAnimatingIds(cur => { const c = new Set(cur); added.forEach(id => c.delete(id)); return c }), 800)
+            return s
+          })
+          setTimeout(() => scrollToBottom(true), 50)
+        }
+        const changed = next.length !== prev.length || next.some((m, i) => m !== prev[i])
+        return changed ? next : prev
+      })
+    } catch {}
+  }
+  pollNewMessagesRef.current = fetchNewMessages
+  const pollNewMessages = () => pollNewMessagesRef.current()
+
   const openConv = async (conv: Conversation) => {
     // Tear down previous subscription + poll
     if (channelRef.current) { supabaseClient.removeChannel(channelRef.current).catch(() => {}); channelRef.current = null }
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
+    realtimeOkRef.current = false
 
     selectedRef.current = conv
     setSelected(conv)
@@ -989,9 +1119,16 @@ export default function ChatPage({
       return next
     })
 
-    const r = await apiFetch(`/api/conversations/${conv.id}/messages`)
-    const d = await r.json()
-    const loaded: ConvMsg[] = d.messages ?? []
+    let loaded: ConvMsg[] = []
+    try {
+      const r = await apiFetch(`/api/conversations/${conv.id}/messages`)
+      const d = await r.json()
+      loaded = d.messages ?? []
+    } catch (err) {
+      console.error('Load messages error:', err)
+    }
+    // The user may have opened another conversation while this one was loading
+    if (selectedRef.current?.id !== conv.id) return
     setMsgs(loaded)
     setLoadingMsgs(false)
     setTimeout(() => scrollToBottom(false), 50)
@@ -1015,14 +1152,16 @@ export default function ChatPage({
         image_url: rawMsg.image_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null),
       }
       setMsgs(prev => {
-        if (prev.find(m => m.id === newMsg.id)) return prev
+        const merged = mergeIncoming(prev, newMsg)
+        if (!merged) return prev
+        if (merged.length === prev.length) return merged // our own pending bubble, now confirmed
         setAnimatingIds(ids => {
           const next = new Set(ids)
           next.add(newMsg.id)
           setTimeout(() => setAnimatingIds(cur => { const s = new Set(cur); s.delete(newMsg.id); return s }), 800)
           return next
         })
-        return [...prev, newMsg]
+        return merged
       })
       setPeerTyping(false)
       setTimeout(() => scrollToBottom(true), 50)
@@ -1068,7 +1207,9 @@ export default function ChatPage({
           image_url: rawMsg.image_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null),
         }
         setMsgs(prev => {
-          if (prev.find(m => m.id === newMsg.id)) return prev
+          const merged = mergeIncoming(prev, newMsg)
+          if (!merged) return prev
+          if (merged.length === prev.length) return merged // our own pending bubble, now confirmed
           // mark for animation
           setAnimatingIds(ids => {
             const next = new Set(ids)
@@ -1076,7 +1217,7 @@ export default function ChatPage({
             setTimeout(() => setAnimatingIds(cur => { const s = new Set(cur); s.delete(newMsg.id); return s }), 800)
             return next
           })
-          return [...prev, newMsg]
+          return merged
         })
         setPeerTyping(false)
         setTimeout(() => scrollToBottom(true), 50)
@@ -1096,41 +1237,22 @@ export default function ChatPage({
         const updated = payload.new as ConvMsg
         setMsgs(prev => prev.map(m => m.id === updated.id ? { ...m, is_read: updated.is_read } : m))
       })
-      .subscribe()
+      .subscribe(status => {
+        realtimeOkRef.current = status === 'SUBSCRIBED'
+      })
 
     channelRef.current = ch
 
-    // Polling fallback (faster): check every 1s for new messages
-    pollRef.current = setInterval(async () => {
-      if (!selectedRef.current) return
-      try {
-        const res = await apiFetch(`/api/conversations/${selectedRef.current.id}/messages`)
-        const data = await res.json()
-        const fetched: ConvMsg[] = (data.messages ?? []).map((m: any) => {
-          const parsedPhotos = extractPhotoUrls(m.photos, m.image_url)
-          return {
-            ...m,
-            photos: parsedPhotos,
-            image_url: m.image_url || (parsedPhotos.length > 0 ? parsedPhotos[0] : null),
-          }
-        })
-        setMsgs(prev => {
-          const existingIds = new Set(prev.map(m => m.id))
-          const newOnes = fetched.filter(m => !existingIds.has(m.id))
-          if (newOnes.length === 0) return prev
-          // mark new ones for animation
-          setAnimatingIds(ids => {
-            const next = new Set(ids)
-            newOnes.forEach(n => next.add(n.id))
-            // schedule removal
-            setTimeout(() => setAnimatingIds(cur => { const s = new Set(cur); newOnes.forEach(n => s.delete(n.id)); return s }), 800)
-            return next
-          })
-          setTimeout(() => scrollToBottom(true), 50)
-          return [...prev, ...newOnes]
-        })
-      } catch {}
-    }, 1000)
+    // Polling is only a safety net for realtime. It used to download the whole
+    // conversation every second; now it asks for new messages only, every 4 s while
+    // realtime is down, every 20 s while it works, and never while the app is hidden.
+    let tick = 0
+    pollRef.current = setInterval(() => {
+      if (!selectedRef.current || document.hidden) return
+      tick++
+      if (realtimeOkRef.current && tick % 5 !== 0) return
+      pollNewMessages()
+    }, 4000)
   }
 
   const closeConv = () => {
@@ -1225,86 +1347,107 @@ export default function ChatPage({
     if (listPollRef.current) clearInterval(listPollRef.current)
   }, [])
 
-  const send = async () => {
-    if (!input.trim() || !selected || sending) return
-    setSending(true)
+  const replyPreviewOf = (m: ConvMsg) =>
+    m.content || (m.photos?.length ? 'Photo' : m.gif_url ? 'GIF' : 'Message')
+
+  // Sends a text or GIF message. The bubble shows right away; if the request fails
+  // it stays in the list marked "Non envoyé · Réessayer" instead of vanishing.
+  const deliverMessage = async (convId: string, tempId: string, payload: OutgoingPayload) => {
+    setMsgs(prev => prev.map(m => m.id === tempId ? { ...m, _status: 'sending' as const } : m))
+    try {
+      const r = await apiFetch(`/api/conversations/${convId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok || !data?.message) throw new Error(data?.error || `HTTP ${r.status}`)
+      const message: ConvMsg = data.message
+
+      // Realtime or polling may already have put the server copy in the list
+      setMsgs(prev => prev.some(m => m.id === message.id)
+        ? prev.filter(m => m.id !== tempId)
+        : prev.map(m => m.id === tempId ? message : m))
+      setConvs(prev => prev.map(c => c.id === convId
+        ? { ...c, last_message: payload.content || (payload.gif_url ? 'GIF' : 'Message'), last_message_at: new Date().toISOString(), last_sender_id: myUserIdRef.current }
+        : c))
+      setLastSeenAt(prev => {
+        const next = { ...prev, [convId]: Date.now() }
+        saveLastSeen(next)
+        return next
+      })
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'new_message',
+        payload: { message },
+      }).catch(() => {})
+    } catch (err) {
+      console.error('Send message error:', err)
+      setMsgs(prev => prev.map(m => m.id === tempId ? { ...m, _status: 'failed' as const } : m))
+    }
+  }
+
+  const queueMessage = (payload: OutgoingPayload) => {
+    const conv = selectedRef.current
+    if (!conv) return
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const temp: ConvMsg = {
+      id: tempId,
+      sender_id: myUserIdRef.current ?? myUserId ?? '',
+      content: payload.content ?? '',
+      gif_url: payload.gif_url ?? null,
+      created_at: new Date().toISOString(),
+      is_read: false,
+      reply_to_id: payload.reply_to_id,
+      reply_to_content: payload.reply_to_content,
+      _status: 'sending',
+      _payload: payload,
+    }
+    setMsgs(prev => [...prev, temp])
+    setTimeout(() => scrollToBottom(true), 50)
+    deliverMessage(conv.id, tempId, payload)
+  }
+
+  const retryMessage = (m: ConvMsg) => {
+    const conv = selectedRef.current
+    if (!conv || !m._payload || m._status !== 'failed') return
+    deliverMessage(conv.id, m.id, m._payload)
+  }
+
+  const send = () => {
     const text = input.trim()
+    if (!text || !selected) return
     const currentReply = replyingTo
     setInput('')
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
     setReplyingTo(null)
     clearTyping()
-
-    try {
-      const r = await apiFetch(`/api/conversations/${selected.id}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({
-          content: text,
-          reply_to_id: currentReply?.id || null,
-          reply_to_content: currentReply ? (currentReply.content || (currentReply.photos?.length ? 'Photo' : currentReply.gif_url ? 'GIF' : 'Message')) : null,
-        }),
-      })
-      const { message } = await r.json()
-      if (message) {
-        const now = Date.now()
-        setMsgs(prev => prev.find(m => m.id === message.id) ? prev : [...prev, message])
-        setConvs(prev => prev.map(c => c.id === selected.id
-          ? { ...c, last_message: text || 'Message', last_message_at: new Date().toISOString(), last_sender_id: myUserId }
-          : c))
-        setLastSeenAt(prev => {
-          const next = { ...prev, [selected.id]: now }
-          saveLastSeen(next)
-          return next
-        })
-        setTimeout(() => scrollToBottom(true), 50)
-        channelRef.current?.send({
-          type: 'broadcast',
-          event: 'new_message',
-          payload: { message },
-        }).catch(() => {})
-      }
-    } catch {}
-    setSending(false)
+    queueMessage({
+      content: text,
+      reply_to_id: currentReply?.id || null,
+      reply_to_content: currentReply ? replyPreviewOf(currentReply) : null,
+    })
   }
 
-  const sendGif = async (gif: GifResult) => {
-    if (!selected || sending) return
-    setSending(true)
+  const toggleGifPicker = () => {
+    if (!showGifPicker) {
+      // Drop the virtual keyboard so the sheet takes its place under the input
+      textareaRef.current?.blur()
+      setTimeout(() => scrollToBottom(true), 60)
+    }
+    setShowGifPicker(!showGifPicker)
+  }
+
+  const sendGif = (gif: GifResult) => {
+    if (!selected) return
     const currentReply = replyingTo
     setShowGifPicker(false)
     setReplyingTo(null)
     clearTyping()
-
-    try {
-      const r = await apiFetch(`/api/conversations/${selected.id}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({
-          gif_url: gif.url,
-          reply_to_id: currentReply?.id || null,
-          reply_to_content: currentReply ? (currentReply.content || (currentReply.photos?.length ? 'Photo' : currentReply.gif_url ? 'GIF' : 'Message')) : null,
-        }),
-      })
-      const { message } = await r.json()
-      if (message) {
-        const now = Date.now()
-        setMsgs(prev => prev.find(m => m.id === message.id) ? prev : [...prev, message])
-        setConvs(prev => prev.map(c => c.id === selected.id
-          ? { ...c, last_message: 'GIF', last_message_at: new Date().toISOString(), last_sender_id: myUserId }
-          : c))
-        setLastSeenAt(prev => {
-          const next = { ...prev, [selected.id]: now }
-          saveLastSeen(next)
-          return next
-        })
-        setTimeout(() => scrollToBottom(true), 50)
-        channelRef.current?.send({
-          type: 'broadcast',
-          event: 'new_message',
-          payload: { message },
-        }).catch(() => {})
-      }
-    } catch {}
-    setSending(false)
+    queueMessage({
+      gif_url: gif.url,
+      reply_to_id: currentReply?.id || null,
+      reply_to_content: currentReply ? replyPreviewOf(currentReply) : null,
+    })
   }
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1734,7 +1877,7 @@ export default function ChatPage({
           </div>
 
           {/* Layer 1: Messages Stream (Full Screen Scrollable Area) */}
-          <div ref={messagesContainerRef} className="absolute inset-0 z-10 overflow-y-auto px-4 pt-20 pb-28 flex flex-col">
+          <div ref={messagesContainerRef} className="absolute inset-0 z-10 overflow-y-auto px-4 pt-20 pb-28 flex flex-col" style={showGifPicker ? { paddingBottom: 'calc(min(320px, 42vh) + 8rem)' } : undefined}>
             <style>{`
               .msg-appear { animation: msgEnter 420ms cubic-bezier(.2,.9,.2,1); }
               @keyframes msgEnter {
@@ -1795,10 +1938,12 @@ export default function ChatPage({
                         bubbleRadius={bubbleRadius}
                         lastReadSentId={lastReadSentId}
                         onReply={(msg) => {
+                          if (msg._status) return
                           setReplyingTo(msg)
                           textareaRef.current?.focus()
                         }}
                         onOpenFull={openFullImage}
+                        onRetry={retryMessage}
                         isAnimated={animatingIds.has(m.id)}
                         t={t}
                       />
@@ -1828,15 +1973,6 @@ export default function ChatPage({
 
           {/* Layer 3: Floating Input Pill Bar */}
           <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none bg-gradient-to-t from-white via-white/85 to-transparent pt-6 pb-6 px-4">
-            {showGifPicker && (
-              <div className="relative h-0 mb-[316px] pointer-events-auto">
-                <GifPicker
-                  onSelect={gif => sendGif(gif)}
-                  onClose={() => setShowGifPicker(false)}
-                />
-              </div>
-            )}
-            
             {/* Image preview */}
             {imagePreview && (
               <div className="mb-3 relative pointer-events-auto max-w-sm mx-auto">
@@ -1905,7 +2041,9 @@ export default function ChatPage({
               {/* GIF button */}
               <button
                 type="button"
-                onClick={() => setShowGifPicker(p => !p)}
+                onClick={toggleGifPicker}
+                aria-pressed={showGifPicker}
+                aria-label="GIF"
                 className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform flex-shrink-0 hover:bg-black/[0.04] mb-0.5"
                 title="GIF"
                 style={{ background: showGifPicker ? '#0D0D0D' : 'transparent' }}
@@ -1923,6 +2061,7 @@ export default function ChatPage({
                 value={input}
                 rows={1}
                 onChange={handleInputChange}
+                onFocus={() => setShowGifPicker(false)}
                 onKeyDown={e => { 
                   if (e.key === 'Enter' && !e.shiftKey) { 
                     e.preventDefault() 
@@ -1960,6 +2099,16 @@ export default function ChatPage({
                 )}
               </button>
             </div>
+
+            {/* GIF sheet: sits under the input, like a keyboard replacement */}
+            {showGifPicker && (
+              <div className="mt-2 pointer-events-auto">
+                <GifPicker
+                  onSelect={gif => sendGif(gif)}
+                  onClose={() => setShowGifPicker(false)}
+                />
+              </div>
+            )}
           </div>
         </div>,
         portalTarget
