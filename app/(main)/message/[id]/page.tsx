@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { useTranslation } from '@/lib/i18n'
 import SharePlatformSheet, { type SharePlatformChoice } from '@/app/components/SharePlatformSheet'
+import { startShare, type WebShareOutcome } from '@/lib/shareTracking'
 
 type Message = {
   message_id: string
@@ -758,7 +759,7 @@ export default function ReadMessageScreen() {
     blob: Blob,
     filename: string,
     platform: SharePlatformChoice,
-  ) => {
+  ): Promise<WebShareOutcome> => {
     const file = new File([blob], filename, { type: 'image/png' })
     const isSnap = platform === 'snapchat'
 
@@ -780,25 +781,28 @@ export default function ReadMessageScreen() {
 
     if (navigator.share && navigator.canShare?.(sharePayload)) {
       await navigator.share(sharePayload)
-      return
+      return 'share_sheet'
     }
     if (!isSnap && navigator.share && userLink) {
       await navigator.share({ url: userLink })
-      return
+      return 'share_sheet'
     }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url; a.download = filename
     document.body.appendChild(a); a.click(); document.body.removeChild(a)
     setTimeout(() => URL.revokeObjectURL(url), 10000)
+    return 'download'
   }
 
   const handleShareMessage = async (platform: SharePlatformChoice) => {
     if (!message || sharing || !messageCardBlob) return
     setSharing(true)
+    const track = startShare({ contentType: 'message', platform, messageRef: message.message_id })
     try {
-      await shareCardBlob(messageCardBlob, 'tbh.png', platform)
+      track.outcome(await shareCardBlob(messageCardBlob, 'tbh.png', platform))
     } catch (e: any) {
+      track.error(e)
       if (e?.name !== 'AbortError') console.error('Share failed', e)
     } finally {
       setSharing(false)
@@ -810,6 +814,7 @@ export default function ReadMessageScreen() {
     if (!text || replySending) return
 
     setReplySending(true)
+    const track = startShare({ contentType: 'reply', platform, messageRef: message?.message_id })
     try {
       if (replyDebounceRef.current) {
         clearTimeout(replyDebounceRef.current)
@@ -823,13 +828,14 @@ export default function ReadMessageScreen() {
           : await generateReplyCard(textContent, text, imageUrl, logoSrc, userPfp, arrowsSrc)
       }
 
-      await shareCardBlob(blob, 'tbh.png', platform)
+      track.outcome(await shareCardBlob(blob, 'tbh.png', platform))
 
       setShowReply(false)
       setReplyText('')
       setReplyCardBlob(null)
       replyGenPromiseRef.current = null
     } catch (e: any) {
+      track.error(e)
       if (e?.name !== 'AbortError') console.error('Reply share failed', e)
     } finally {
       setReplySending(false)

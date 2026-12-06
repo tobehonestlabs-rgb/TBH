@@ -10,6 +10,7 @@ import GifPicker, { GifResult } from './GifPicker'
 import TBHProScreen from './TBHProScreen'
 import SharePlatformSheet, { type SharePlatformChoice } from './SharePlatformSheet'
 import { extractPhotoUrls } from '@/lib/chatImages'
+import { startShare, type WebShareOutcome } from '@/lib/shareTracking'
 
 type Message = {
   message_id: string
@@ -1164,22 +1165,23 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
 
   // Shares a blob via the Web Share API (falling back to a download link),
   // guarded by the single global in-flight lock.
-  const shareBlob = async (blob: Blob, filename: string, opts: { includeText?: boolean } = {}) => {
+  const shareBlob = async (blob: Blob, filename: string, opts: { includeText?: boolean } = {}): Promise<WebShareOutcome> => {
     const includeText = opts.includeText !== false
     const file = new File([blob], filename, { type: 'image/png' })
     if (navigator.share && navigator.canShare?.({ files: [file] })) {
       await navigator.share(includeText ? { files: [file], text: userLink } : { files: [file] })
-      return
+      return 'share_sheet'
     }
     if (navigator.share) {
       await navigator.share({ url: userLink || window.location.origin })
-      return
+      return 'share_sheet'
     }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url; a.download = filename
     document.body.appendChild(a); a.click(); document.body.removeChild(a)
     setTimeout(() => URL.revokeObjectURL(url), 10000)
+    return 'download'
   }
 
   const handleSendReply = async (platform: SharePlatformChoice) => {
@@ -1191,8 +1193,9 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
 
     shareInFlightRef.current = true
     setReplySending(true)
+    const track = startShare({ contentType: 'reply', platform, messageRef: selectedMsg?.message_id })
     try {
-      await shareBlob(blobToUse, 'tbh-reply.png', { includeText: platform !== 'snapchat' })
+      track.outcome(await shareBlob(blobToUse, 'tbh-reply.png', { includeText: platform !== 'snapchat' }))
 
       // Reset UI after share completes (even if user cancels)
       setShowReply(false)
@@ -1205,6 +1208,7 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
       replyGenPromiseRef.current = null
       gifGenPromiseRef.current = null
     } catch (e: any) {
+      track.error(e)
       if (e?.name !== 'AbortError') console.error('Reply share failed', e)
     } finally {
       setReplySending(false)
@@ -1251,6 +1255,7 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
     if (!selectedMsg || shareInFlightRef.current) return
     shareInFlightRef.current = true
     setSharing(true)
+    const track = startShare({ contentType: 'message', platform, messageRef: selectedMsg.message_id })
     try {
       let blobToUse: Blob | null = messageCardBlob
       if (!blobToUse && cardPromiseRef.current) {
@@ -1261,9 +1266,10 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
           selectedMsg.content || '', selectedMsg.media_url || null, getLogoSrc(), userPfp, getArrowsSrc(), blurSharedPhoto,
         )
       }
-      if (!blobToUse) return
-      await shareBlob(blobToUse, 'tbh.png', { includeText: platform !== 'snapchat' })
+      if (!blobToUse) { track.stage('failed'); return }
+      track.outcome(await shareBlob(blobToUse, 'tbh.png', { includeText: platform !== 'snapchat' }))
     } catch (e: any) {
+      track.error(e)
       if (e?.name !== 'AbortError') console.error('Share failed', e)
     } finally {
       setSharing(false)

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { createClient } from '@supabase/supabase-js'
 import { extractPhotoUrls } from '@/lib/chatImages'
+import { requireConversationParticipant } from '@/lib/conversationAccess'
+
+const MAX_CONTENT_LENGTH = 1000
 
 // --------------------------------------------------------------------
 // GET : Récupère les messages d'une conversation
@@ -34,12 +37,21 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized: invalid token' }, { status: 401 })
     }
 
-    // 3. Récupérer les messages (avec supabaseAdmin)
-    const { data, error } = await supabaseAdmin
+    // 3. Vérifier que l'utilisateur fait partie de la conversation
+    const denied = await requireConversationParticipant(id, user.id)
+    if (denied) return denied
+
+    // 4. Récupérer les messages (avec supabaseAdmin)
+    //    ?after=<ISO date> ne renvoie que les messages à partir de cette date (polling léger)
+    const after = req.nextUrl.searchParams.get('after')
+    let query = supabaseAdmin
       .from('conversation_messages')
       .select('*')
       .eq('conversation_id', id)
-      .order('created_at', { ascending: true })
+    if (after && !Number.isNaN(Date.parse(after))) {
+      query = query.gte('created_at', after)
+    }
+    const { data, error } = await query.order('created_at', { ascending: true })
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })
@@ -89,7 +101,14 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized: invalid token' }, { status: 401 })
     }
 
+    const denied = await requireConversationParticipant(id, user.id)
+    if (denied) return denied
+
     const { content, gif_url, image_url, photos, reply_to_id, reply_to_content } = await req.json()
+
+    if (typeof content === 'string' && content.length > MAX_CONTENT_LENGTH) {
+      return NextResponse.json({ error: 'Message too long' }, { status: 400 })
+    }
 
     const extractedPhotos = extractPhotoUrls(photos, image_url)
     const hasText = content?.trim()?.length > 0

@@ -40,8 +40,9 @@ export default function GifPicker({ onSelect, onClose }: Props) {
       const data = await fetch(base).then(r => r.json())
       const gifs: GifResult[] = (data.data ?? []).map((r: any) => ({
         id:      r.id,
-        url:     r.images?.original?.url     ?? '',
-        preview: r.images?.fixed_height?.url ?? r.images?.original?.url ?? '',
+        // downsized is capped at ~2 MB by Giphy; original can be 10+ MB and makes the chat crawl
+        url:     r.images?.downsized_medium?.url ?? r.images?.downsized?.url ?? r.images?.original?.url ?? '',
+        preview: r.images?.fixed_width?.url ?? r.images?.fixed_height?.url ?? r.images?.original?.url ?? '',
       }))
       setResults(gifs)
     } catch {
@@ -51,9 +52,18 @@ export default function GifPicker({ onSelect, onClose }: Props) {
     setLoading(false)
   }
 
+  // The mount effect below already loads trending GIFs, so skip the first debounced run.
+  const firstRun = useRef(true)
+  // Only autofocus the search field with a real keyboard: on phones it would pop the
+  // virtual keyboard over the sheet the user just opened.
+  const [autoFocusSearch] = useState(() =>
+    typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
+  )
+
   useEffect(() => { search('') }, [])
 
   useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return }
     if (debounce.current) clearTimeout(debounce.current)
     debounce.current = setTimeout(() => search(query), 420)
     return () => { if (debounce.current) clearTimeout(debounce.current) }
@@ -61,13 +71,15 @@ export default function GifPicker({ onSelect, onClose }: Props) {
 
   return (
     <div
-      className="absolute bottom-full left-0 right-0 mb-2 rounded-[20px] overflow-hidden"
-      style={{ background: '#1A1A1A', boxShadow: '0 -8px 40px rgba(0,0,0,0.5)', maxHeight: '300px', display: 'flex', flexDirection: 'column' }}
+      role="dialog"
+      aria-label="GIF"
+      className="w-full rounded-[20px] overflow-hidden"
+      style={{ background: '#1A1A1A', boxShadow: '0 8px 30px rgba(0,0,0,0.18)', height: 'min(320px, 42vh)', display: 'flex', flexDirection: 'column' }}
     >
       {/* Search bar + close */}
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 flex-shrink-0">
         <input
-          autoFocus
+          autoFocus={autoFocusSearch}
           value={query}
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => {
@@ -97,7 +109,9 @@ export default function GifPicker({ onSelect, onClose }: Props) {
           </svg>
         </button>
         <button
+          type="button"
           onClick={onClose}
+          aria-label={t.cancel || 'Fermer'}
           className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center flex-shrink-0 active:scale-90 transition-transform"
         >
           <svg width="12" height="12" fill="none" viewBox="0 0 24 24">
@@ -120,11 +134,12 @@ export default function GifPicker({ onSelect, onClose }: Props) {
           <div className="columns-2 gap-2">
             {results.map(gif => (
               <button
+                type="button"
                 key={gif.id}
                 onClick={() => onSelect(gif)}
                 className="w-full mb-2 rounded-[10px] overflow-hidden block active:scale-95 transition-transform"
               >
-                <img src={gif.preview} alt="" className="w-full h-auto block" loading="lazy" />
+                <img src={gif.preview} alt="GIF" className="w-full h-auto block bg-white/5 min-h-[60px]" loading="lazy" decoding="async" />
               </button>
             ))}
           </div>
