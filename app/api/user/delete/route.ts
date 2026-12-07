@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getServerSupabase } from '@/lib/serverSupabase'
+import { VOICE_BUCKET } from '@/lib/voice'
 
 const MESSAGES_TABLE = process.env.NEXT_PUBLIC_SUPABASE_MESSAGE_TABLE || 'messages'
 const USERS_TABLE = process.env.NEXT_PUBLIC_SUPABASE_USERS_TABLE || 'users_table'
@@ -118,6 +119,19 @@ export async function POST(_req: NextRequest) {
       .filter((id): id is string => Boolean(id))
 
     if (conversationIds.length > 0) {
+      // Voice notes live in a private bucket under <owner>/<conversation>/; remove the files
+      // before their rows go away.
+      const { data: voiceRows } = await supabaseAdmin
+        .from('conversation_messages')
+        .select('audio_path')
+        .in('conversation_id', conversationIds)
+        .not('audio_path', 'is', null)
+      await removeStorageFiles(
+        VOICE_BUCKET,
+        (voiceRows ?? []).map((row: { audio_path: string | null }) => row.audio_path),
+        errors
+      )
+
       await deleteStep(
         'conversation_messages by conversation',
         supabaseAdmin.from('conversation_messages').delete().in('conversation_id', conversationIds),

@@ -220,6 +220,13 @@ export type T = {
   retryBtn?: string
   sendFailed?: string
   sendingMsg?: string
+  voiceRecord?: string
+  voiceStop?: string
+  voiceDelete?: string
+  voiceMicDenied?: string
+  voiceTooShort?: string
+  voiceTooLarge?: string
+  voiceUnsupported?: string
 }
 
 const en: T = {
@@ -440,6 +447,13 @@ const en: T = {
   retryBtn: 'Retry',
   sendFailed: 'Not sent',
   sendingMsg: 'Sending…',
+  voiceRecord: 'Record a voice message',
+  voiceStop: 'Stop recording',
+  voiceDelete: 'Delete recording',
+  voiceMicDenied: 'Allow microphone access to record a voice message.',
+  voiceTooShort: 'That recording was too short.',
+  voiceTooLarge: 'That recording is too large to send.',
+  voiceUnsupported: 'Voice messages are not supported in this browser.',
 }
 
 const fr: T = {
@@ -660,6 +674,13 @@ const fr: T = {
   retryBtn: 'Réessayer',
   sendFailed: 'Non envoyé',
   sendingMsg: 'Envoi…',
+  voiceRecord: 'Enregistrer un message vocal',
+  voiceStop: "Arrêter l'enregistrement",
+  voiceDelete: "Supprimer l'enregistrement",
+  voiceMicDenied: "Autorise l'accès au micro pour enregistrer un vocal.",
+  voiceTooShort: 'Enregistrement trop court.',
+  voiceTooLarge: 'Enregistrement trop lourd pour être envoyé.',
+  voiceUnsupported: "Les messages vocaux ne sont pas pris en charge sur ce navigateur.",
 }
 
 const es: T = {
