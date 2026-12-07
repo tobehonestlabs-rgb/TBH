@@ -36,3 +36,14 @@ test('getT returns French translations for French locales', () => {
   assert.equal(translation.anonymousMessageBanner, 'Envoie moi un message anonyme et on chat anonymement')
 })
 
+
+test('normalizeLocale maps Indonesian locales to Indonesian', () => {
+  assert.equal(normalizeLocale('id-ID'), 'id')
+  assert.equal(normalizeLocale('id'), 'id')
+})
+
+test('getT returns Indonesian translations for Indonesian locales', () => {
+  const translation = getT('id-ID')
+  assert.equal(translation.sendAnonymously, 'Kirim secara anonim')
+  assert.equal(translation.getMyLink, 'Buat link-ku sendiri')
+})

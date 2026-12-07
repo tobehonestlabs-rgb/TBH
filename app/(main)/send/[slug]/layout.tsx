@@ -9,26 +9,36 @@ export async function generateMetadata({
   const resolved = await Promise.resolve(params)
   const slug = resolved?.slug || 'anonyme'
 
-  let isFr = false
-  let isEs = false
+  let lang: 'fr' | 'es' | 'id' | 'en' = 'en'
   try {
     const headerList = await headers()
     const acceptLang = headerList.get('accept-language')?.toLowerCase() || ''
-    isFr = acceptLang.startsWith('fr') || acceptLang.includes(',fr')
-    isEs = acceptLang.startsWith('es') || acceptLang.includes(',es')
+    const has = (code: string) => acceptLang.startsWith(code) || acceptLang.includes(`,${code}`)
+    if (has('fr')) lang = 'fr'
+    else if (has('es')) lang = 'es'
+    else if (has('id')) lang = 'id'
   } catch {}
 
-  const title = isFr
-    ? `Envoie un message anonyme à @${slug} sur TBH`
-    : isEs
-    ? `Envía un mensaje anónimo a @${slug} en TBH`
-    : `Send an anonymous message to @${slug} on TBH`
+  const PREVIEW = {
+    fr: {
+      title: `Envoie un message anonyme à @${slug} sur TBH`,
+      description: `Écris un message anonyme à @${slug}. 100% anonyme, sans inscription requise.`,
+    },
+    es: {
+      title: `Envía un mensaje anónimo a @${slug} en TBH`,
+      description: `Escribe un mensaje anónimo a @${slug}. 100% anónimo, sin necesidad de registro.`,
+    },
+    id: {
+      title: `Kirim pesan anonim ke @${slug} di TBH`,
+      description: `Tulis pesan anonim untuk @${slug}. 100% anonim, tanpa perlu daftar.`,
+    },
+    en: {
+      title: `Send an anonymous message to @${slug} on TBH`,
+      description: `Send an anonymous message to @${slug}. 100% anonymous, no signup required.`,
+    },
+  } as const
 
-  const description = isFr
-    ? `Écris un message anonyme à @${slug}. 100% anonyme, sans inscription requise.`
-    : isEs
-    ? `Escribe un mensaje anónimo a @${slug}. 100% anónimo, sin necesidad de registro.`
-    : `Send an anonymous message to @${slug}. 100% anonymous, no signup required.`
+  const { title, description } = PREVIEW[lang]
   const url = `https://tbht.link/send/${slug}`
   const iconUrl = 'https://tbht.link/icons/icon-512.png'
 
