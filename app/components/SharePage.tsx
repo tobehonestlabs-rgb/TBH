@@ -631,6 +631,28 @@ export default function SharePage({ profile: loadedProfile }: Props) {
   )
   const cardPfp = profile?.pfp ?? null
 
+  // "Change profile" hint bubble. Without a real photo it shows on every visit to
+  // home; with one, at most once a week so people still learn they can change it.
+  // It fades on its own after a few seconds and stops once a photo is picked.
+  const [showPhotoHint, setShowPhotoHint] = useState(false)
+  const hasPhoto = hasOwnPhoto(cardPfp)
+  useEffect(() => {
+    if (!profile) return
+    const KEY = 'tbh_photo_hint_last'
+    const WEEK = 7 * 24 * 3600 * 1000
+    let last = 0
+    try { last = Number(localStorage.getItem(KEY) || 0) } catch {}
+    if (hasPhoto && Date.now() - last < WEEK) return
+    const show = setTimeout(() => {
+      setShowPhotoHint(true)
+      try { localStorage.setItem(KEY, String(Date.now())) } catch {}
+    }, 1200)
+    const hide = setTimeout(() => setShowPhotoHint(false), 1200 + 6000)
+    return () => { clearTimeout(show); clearTimeout(hide) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.user_id, hasPhoto])
+  const dismissPhotoHint = () => setShowPhotoHint(false)
+
   const handlePhotoPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -640,6 +662,7 @@ export default function SharePage({ profile: loadedProfile }: Props) {
     try {
       const url = await saveProfilePhoto(profile.user_id, file)
       setPfpOverride(url)
+      setShowPhotoHint(false)
     } catch (err) {
       console.error('[SharePage] photo upload failed', err)
       setPhotoError(t.photoUploadFailed || "La photo n'a pas pu être envoyée. Réessaie.")
@@ -983,6 +1006,7 @@ export default function SharePage({ profile: loadedProfile }: Props) {
           <div className="absolute inset-0 bg-[#E8E8E8] rounded-[28px]" style={{ animation: 'shimmer 1.5s infinite linear', background: 'linear-gradient(90deg, #E8E8E8 25%, #F5F5F5 50%, #E8E8E8 75%)', backgroundSize: '200% 100%' }} />
         </div>
       ) : (
+        <div className="relative w-full">
         <div className="w-full rounded-[28px] overflow-hidden relative" style={{ height: '148px' }}>
           {hasOwnPhoto(cardPfp) && (
             <div className="absolute inset-0 w-full h-full" style={{ backgroundImage: `url(${cardPfp})`, backgroundSize: 'cover', backgroundPosition: 'center', filter: 'blur(20px)', transform: 'scale(1.15)' }} />
@@ -1038,15 +1062,6 @@ export default function SharePage({ profile: loadedProfile }: Props) {
               <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoPicked} className="hidden" />
               <div className="flex flex-col items-start gap-1 min-w-0">
                 {profile?.username && <span className="text-white font-bold text-[19px] tracking-tight truncate max-w-full">@{profile.username}</span>}
-                {!hasOwnPhoto(cardPfp) && (
-                  <button
-                    type="button"
-                    onClick={() => !photoUploading && photoInputRef.current?.click()}
-                    className="px-2.5 py-1 rounded-full text-[12px] font-bold text-[#0D0D0D] bg-white active:scale-95 transition-transform"
-                  >
-                    + {t.addYourPhoto || 'Ajoute ta photo'}
-                  </button>
-                )}
                 {photoError && <span className="text-[11px] font-semibold text-[#FFB4AB]">{photoError}</span>}
               </div>
             </div>
@@ -1058,6 +1073,18 @@ export default function SharePage({ profile: loadedProfile }: Props) {
               {promptText}
             </button>
           </div>
+        </div>
+        {/* "Change profile" bubble pointing at the avatar, shown from time to time */}
+        {showPhotoHint && !photoUploading && (
+          <button
+            type="button"
+            onClick={() => { dismissPhotoHint(); photoInputRef.current?.click() }}
+            className="absolute z-30 left-[22px] top-[118px] px-3 py-2 rounded-[14px] bg-white text-[#0D0D0D] text-[13px] font-bold shadow-lg active:scale-95 transition-transform tab-label-enter"
+          >
+            <span className="absolute -top-[6px] left-[18px] w-3 h-3 bg-white rotate-45 rounded-[2px]" />
+            <span className="relative">{t.changeProfileHint || 'Modifier ton profil'}</span>
+          </button>
+        )}
         </div>
       )}
 

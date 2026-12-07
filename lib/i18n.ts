@@ -188,6 +188,7 @@ export type T = {
   editProfileTitle?: string
   tapPhotoToChange?: string
   addYourPhoto?: string
+  changeProfileHint?: string
   changePhotoAction?: string
   photoUploadFailed?: string
   usernameLabel?: string
@@ -418,6 +419,7 @@ const en: T = {
   editProfileTitle: 'Edit profile',
   tapPhotoToChange: 'Tap photo to change',
   addYourPhoto: 'Add your photo',
+  changeProfileHint: 'Change profile',
   changePhotoAction: 'Change photo',
   photoUploadFailed: 'Your photo couldn\'t be uploaded. Try again.',
   usernameLabel: 'Username',
@@ -648,6 +650,7 @@ const fr: T = {
   editProfileTitle: 'Modifier le profil',
   tapPhotoToChange: 'Toucher pour changer la photo',
   addYourPhoto: 'Ajoute ta photo',
+  changeProfileHint: 'Modifier ton profil',
   changePhotoAction: 'Changer la photo',
   photoUploadFailed: 'La photo n\'a pas pu être envoyée. Réessaie.',
   usernameLabel: "Nom d'utilisateur",
@@ -2159,6 +2162,7 @@ const id: T = {
   editProfileTitle: 'Ubah profil',
   tapPhotoToChange: 'Ketuk foto untuk mengganti',
   addYourPhoto: 'Tambah fotomu',
+  changeProfileHint: 'Ubah profil',
   changePhotoAction: 'Ganti foto',
   photoUploadFailed: 'Foto gagal diunggah. Coba lagi.',
   usernameLabel: 'Username',
