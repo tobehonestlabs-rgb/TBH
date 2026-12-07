@@ -187,6 +187,9 @@ export type T = {
   report?: string
   editProfileTitle?: string
   tapPhotoToChange?: string
+  addYourPhoto?: string
+  changePhotoAction?: string
+  photoUploadFailed?: string
   usernameLabel?: string
   saveChanges?: string
   noChangesToSave?: string
@@ -414,6 +417,9 @@ const en: T = {
   report: 'Report',
   editProfileTitle: 'Edit profile',
   tapPhotoToChange: 'Tap photo to change',
+  addYourPhoto: 'Add your photo',
+  changePhotoAction: 'Change photo',
+  photoUploadFailed: 'Your photo couldn\'t be uploaded. Try again.',
   usernameLabel: 'Username',
   saveChanges: 'Save changes',
   noChangesToSave: 'No changes to save',
@@ -641,6 +647,9 @@ const fr: T = {
   report: 'Signaler',
   editProfileTitle: 'Modifier le profil',
   tapPhotoToChange: 'Toucher pour changer la photo',
+  addYourPhoto: 'Ajoute ta photo',
+  changePhotoAction: 'Changer la photo',
+  photoUploadFailed: 'La photo n\'a pas pu être envoyée. Réessaie.',
   usernameLabel: "Nom d'utilisateur",
   saveChanges: 'Enregistrer les modifications',
   noChangesToSave: 'Aucune modification',
@@ -2149,6 +2158,9 @@ const id: T = {
   report: 'Laporkan',
   editProfileTitle: 'Ubah profil',
   tapPhotoToChange: 'Ketuk foto untuk mengganti',
+  addYourPhoto: 'Tambah fotomu',
+  changePhotoAction: 'Ganti foto',
+  photoUploadFailed: 'Foto gagal diunggah. Coba lagi.',
   usernameLabel: 'Username',
   saveChanges: 'Simpan perubahan',
   noChangesToSave: 'Tidak ada perubahan untuk disimpan',

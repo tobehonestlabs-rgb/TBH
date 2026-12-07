@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { UserProfile } from '@/types'
 import Link from 'next/link'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { useTranslation } from '@/lib/i18n'
 import { startShare } from '@/lib/shareTracking'
+import { hasOwnPhoto, saveProfilePhoto } from '@/lib/avatar'
 
 type Props = { profile: UserProfile | null }
 
@@ -615,8 +616,37 @@ async function generateShareGif(
 }
 
 // ── Main Component ────────────────────────────────────────────────────────────
-export default function SharePage({ profile }: Props) {
+export default function SharePage({ profile: loadedProfile }: Props) {
   const { t, locale } = useTranslation()
+
+  // Profile photo can be changed straight from the profile card (tap the avatar).
+  // Keep the new URL locally so the card and share images update without a reload.
+  const [pfpOverride, setPfpOverride]     = useState<string | null>(null)
+  const [photoUploading, setPhotoUploading] = useState(false)
+  const [photoError, setPhotoError]       = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
+  const profile = useMemo<UserProfile | null>(
+    () => (loadedProfile && pfpOverride ? { ...loadedProfile, pfp: pfpOverride } : loadedProfile),
+    [loadedProfile, pfpOverride],
+  )
+  const cardPfp = profile?.pfp ?? null
+
+  const handlePhotoPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !profile) return
+    setPhotoError(null)
+    setPhotoUploading(true)
+    try {
+      const url = await saveProfilePhoto(profile.user_id, file)
+      setPfpOverride(url)
+    } catch (err) {
+      console.error('[SharePage] photo upload failed', err)
+      setPhotoError(t.photoUploadFailed || "La photo n'a pas pu être envoyée. Réessaie.")
+    } finally {
+      setPhotoUploading(false)
+    }
+  }
   const isPro = !!profile?.active_subscription &&
     (!((profile as any)?.subscription_end) || new Date((profile as any).subscription_end).getTime() > Date.now())
   const [copied, setCopied]               = useState(false)
@@ -954,10 +984,10 @@ export default function SharePage({ profile }: Props) {
         </div>
       ) : (
         <div className="w-full rounded-[28px] overflow-hidden relative" style={{ height: '148px' }}>
-          {profile?.pfp && (
-            <div className="absolute inset-0 w-full h-full" style={{ backgroundImage: `url(${profile.pfp})`, backgroundSize: 'cover', backgroundPosition: 'center', filter: 'blur(20px)', transform: 'scale(1.15)' }} />
+          {hasOwnPhoto(cardPfp) && (
+            <div className="absolute inset-0 w-full h-full" style={{ backgroundImage: `url(${cardPfp})`, backgroundSize: 'cover', backgroundPosition: 'center', filter: 'blur(20px)', transform: 'scale(1.15)' }} />
           )}
-          {!profile?.pfp && <div className="absolute inset-0 bg-gray-800" />}
+          {!hasOwnPhoto(cardPfp) && <div className="absolute inset-0 bg-gray-800" />}
           <div className="absolute inset-0 bg-black/40" />
           <a href="/settings" className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: 'rgba(255,255,255,0.16)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
@@ -967,7 +997,12 @@ export default function SharePage({ profile }: Props) {
           </a>
           <div className="relative z-10 flex flex-col justify-center h-full px-5 gap-2">
             <div className="flex items-center gap-3">
-              <div className="relative w-[52px] h-[52px] flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => !photoUploading && photoInputRef.current?.click()}
+                aria-label={t.changePhotoAction || 'Changer la photo'}
+                className="relative w-[52px] h-[52px] flex-shrink-0 active:scale-90 transition-transform"
+              >
                 {isPro && (
                   <img
                     src="/assets/crown.svg"
@@ -978,14 +1013,42 @@ export default function SharePage({ profile }: Props) {
                 )}
                 <div className="absolute inset-0 rounded-full" style={{ padding: '2.5px', background: 'linear-gradient(135deg, #FF6B6B, #ff4b15, #e654ae, #ff4d4d)', borderRadius: '50%' }}>
                   <div className="w-full h-full rounded-full overflow-hidden bg-gray-700">
-                    {profile?.pfp
-                      ? <img src={profile.pfp} alt="pfp" className="w-full h-full object-cover" />
+                    {hasOwnPhoto(cardPfp)
+                      ? <img src={cardPfp!} alt="pfp" className="w-full h-full object-cover" />
                       : <div className="w-full h-full bg-gray-600 flex items-center justify-center text-white text-xl font-bold">{profile?.username?.[0]?.toUpperCase() ?? '?'}</div>
                     }
                   </div>
                 </div>
+                {photoUploading && (
+                  <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center z-10">
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  </div>
+                )}
+                {/* Camera badge: tells people the photo can be changed right here */}
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 z-20 w-[22px] h-[22px] rounded-full flex items-center justify-center"
+                  style={{ background: '#FF6B6B', border: '2px solid #1A1A1A' }}
+                >
+                  <svg width="11" height="11" fill="none" viewBox="0 0 24 24">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>
+                    <circle cx="12" cy="13" r="4" stroke="white" strokeWidth="2.4"/>
+                  </svg>
+                </span>
+              </button>
+              <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoPicked} className="hidden" />
+              <div className="flex flex-col items-start gap-1 min-w-0">
+                {profile?.username && <span className="text-white font-bold text-[19px] tracking-tight truncate max-w-full">@{profile.username}</span>}
+                {!hasOwnPhoto(cardPfp) && (
+                  <button
+                    type="button"
+                    onClick={() => !photoUploading && photoInputRef.current?.click()}
+                    className="px-2.5 py-1 rounded-full text-[12px] font-bold text-[#0D0D0D] bg-white active:scale-95 transition-transform"
+                  >
+                    + {t.addYourPhoto || 'Ajoute ta photo'}
+                  </button>
+                )}
+                {photoError && <span className="text-[11px] font-semibold text-[#FFB4AB]">{photoError}</span>}
               </div>
-              {profile?.username && <span className="text-white font-bold text-[19px] tracking-tight">@{profile.username}</span>}
             </div>
             <button
               onClick={() => { setTempPrompt(promptText); setEditingPrompt(true) }}

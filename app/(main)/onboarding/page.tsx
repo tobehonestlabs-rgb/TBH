@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { useTranslation } from '@/lib/i18n'
+import { uploadAvatarFile } from '@/lib/avatar'
 
 const SHARE_LINKS_TABLE = process.env.NEXT_PUBLIC_SUPABASE_SHARE_LINKS_TABLE || 'share_links'
 
@@ -71,7 +72,8 @@ export default function OnboardingPage() {
   }
 
   // ── Step 2: Upload photo + finalize profile ────────────────────────────────
-const handleFinish = async () => {
+// skipPhoto: "Passer cette étape" must never retry a photo that just failed to upload.
+const handleFinish = async (skipPhoto = false) => {
   setLoading(true)
   setError(null)
 
@@ -86,17 +88,8 @@ const handleFinish = async () => {
 
     let pfpUrl = ''
 
-    if (imageFile) {
-      const fileExt = imageFile.name.split('.').pop()
-      const fileName = `${user.id}_${Date.now()}_pfp.${fileExt}`
-      const { error: uploadError } = await supabaseClient.storage
-        .from('avatars')
-        .upload(fileName, imageFile, { upsert: true })
-      if (uploadError) throw uploadError
-      const { data: urlData } = supabaseClient.storage
-        .from('avatars')
-        .getPublicUrl(fileName)
-      pfpUrl = urlData.publicUrl
+    if (imageFile && !skipPhoto) {
+      pfpUrl = await uploadAvatarFile(user.id, imageFile)
     }
 
     // Fetch IP address
@@ -242,7 +235,7 @@ const handleFinish = async () => {
 
           {/* Finish button */}
           <button
-            onClick={handleFinish}
+            onClick={() => handleFinish()}
             disabled={!imageFile || loading}
             className="w-full h-[56px] rounded-[32px] bg-[#0D0D0D] text-white font-semibold text-xl disabled:bg-[#D8D8D8] transition active:scale-95 flex items-center justify-center flex-shrink-0"
           >
@@ -254,7 +247,7 @@ const handleFinish = async () => {
 
           {/* Skip photo */}
           <button
-            onClick={handleFinish}
+            onClick={() => handleFinish(true)}
             disabled={loading}
             className="mt-3 text-sm text-[#AAAAAA] underline flex-shrink-0"
           >
