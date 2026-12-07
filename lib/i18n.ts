@@ -2182,6 +2182,13 @@ const id: T = {
   retryBtn: 'Coba lagi',
   sendFailed: 'Tidak terkirim',
   sendingMsg: 'Mengirim…',
+  voiceRecord: 'Rekam pesan suara',
+  voiceStop: 'Berhenti merekam',
+  voiceDelete: 'Hapus rekaman',
+  voiceMicDenied: 'Izinkan akses mikrofon untuk merekam pesan suara.',
+  voiceTooShort: 'Rekamannya terlalu pendek.',
+  voiceTooLarge: 'Rekamannya terlalu besar untuk dikirim.',
+  voiceUnsupported: 'Pesan suara tidak didukung di browser ini.',
 }
 
 export const SUPPORTED_LOCALES = [
