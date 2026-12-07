@@ -6,6 +6,7 @@ import { supabaseClient } from '@/lib/supabaseClient'
 import InAppBrowserBanner from '@/app/components/InAppBrowserBanner'
 import ImageEditor from '@/app/components/ImageEditor'
 import { getStoredLocale, getT, useTranslation, type T } from '@/lib/i18n'
+import { collectFingerprintSignals, hashFingerprint } from '@/lib/deviceFingerprint'
 
 const SUGGESTIONS_MAP: Record<string, string[]> = {
   fr: [
@@ -312,10 +313,11 @@ export default function SendMessagePage() {
       : /Android/.test(ua) ? 'Android'
       : 'Desktop'
 
-    // Simple canvas-based fingerprint (no external lib)
+    // Device fingerprint: a hash of the full device signals (see lib/deviceFingerprint.ts)
     try {
-      const fp = [navigator.userAgent, navigator.language, screen.width + 'x' + screen.height, new Date().getTimezoneOffset(), navigator.hardwareConcurrency ?? 0].join('|')
-      fingerprintRef.current = btoa(unescape(encodeURIComponent(fp))).slice(0, 32)
+      hashFingerprint(collectFingerprintSignals())
+        .then(fp => { fingerprintRef.current = fp })
+        .catch(() => { fingerprintRef.current = null })
     } catch { fingerprintRef.current = null }
 
     Promise.all([
