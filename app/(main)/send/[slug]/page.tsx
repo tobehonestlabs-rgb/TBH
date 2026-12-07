@@ -81,6 +81,18 @@ const SUGGESTIONS_MAP: Record<string, string[]> = {
     "You have no idea how much you mean to me 💫",
     "I could talk to you forever and never get tired",
   ],
+  id: [
+    "Kamu pantas dapat ciuman 😘",
+    "Aku beneran suka sama kamu",
+    "Kamu orang yang spesial buatku",
+    "Aku suka cara kamu ngomong",
+    "Hariku jadi lebih baik cuma karena ada kamu ✨",
+    "Aku nggak bisa berhenti mikirin kamu",
+    "Kamu jauh lebih cakep dari yang kamu kira 🌹",
+    "Andai aku bisa bilang ini langsung ke kamu",
+    "Kamu nggak tahu seberapa berartinya kamu buatku 💫",
+    "Aku bisa ngobrol sama kamu berjam-jam",
+  ],
 }
 
 const GLOBAL_STYLES = `
@@ -231,6 +243,7 @@ const OWN_CHATS_COPY: Record<string, { title: string; subtitle: string; cta: str
   es: { title: '¿Quieres tus propios chats anónimos?', subtitle: 'Consigue tu enlace, recibe mensajes y chatea en directo con quien te escribe.', cta: 'Obtén tus propios chats', sendAnother: 'Enviar otro mensaje' },
   pt: { title: 'Quer suas próprias conversas anônimas?', subtitle: 'Pegue seu link, receba mensagens e converse ao vivo com quem te escreve.', cta: 'Ter minhas próprias conversas', sendAnother: 'Enviar outra mensagem' },
   de: { title: 'Willst du eigene anonyme Chats?', subtitle: 'Hol dir deinen Link, bekomme Nachrichten und chatte live mit denen, die dir schreiben.', cta: 'Eigene Chats holen', sendAnother: 'Noch eine Nachricht senden' },
+  id: { title: 'Mau punya chat anonim sendiri?', subtitle: 'Buat link-mu, terima pesan, dan ngobrol langsung dengan orang yang menulis untukmu.', cta: 'Buat chat anonimku sendiri', sendAnother: 'Kirim pesan lagi' },
   it: { title: 'Vuoi le tue chat anonime?', subtitle: 'Prendi il tuo link, ricevi messaggi e chatta dal vivo con chi ti scrive.', cta: 'Ottieni le tue chat', sendAnother: 'Invia un altro messaggio' },
 }
 
@@ -245,6 +258,8 @@ export default function SendMessagePage() {
   const router = useRouter()
 
   const { t, locale } = useTranslation()
+  // Inline copy that is not in lib/i18n.ts yet: French, Indonesian, else English
+  const tr3 = (fr: string, idn: string, en: string) => (locale === 'fr' ? fr : locale === 'id' ? idn : en)
   const suggestions = SUGGESTIONS_MAP[locale] || SUGGESTIONS_MAP.en
 
   // Recover from OAuth redirects that land on send page
@@ -348,16 +363,15 @@ export default function SendMessagePage() {
   }, [slug])
 
   const chatErrorText = (code?: string | null) => {
-    const fr = locale === 'fr'
     switch (code) {
       case 'self_chat':
-        return fr ? "C'est ton propre lien : partage-le pour que tes amis te parlent." : "This is your own link: share it so your friends can chat with you."
+        return tr3("C'est ton propre lien : partage-le pour que tes amis te parlent.", 'Ini link-mu sendiri: bagikan supaya teman-temanmu bisa ngobrol denganmu.', "This is your own link: share it so your friends can chat with you.")
       case 'target_not_found':
-        return fr ? "Ce lien n'existe plus." : 'This link no longer exists.'
+        return tr3("Ce lien n'existe plus.", 'Link ini sudah tidak ada.', 'This link no longer exists.')
       case 'auth_failed':
-        return fr ? 'La connexion Google a échoué. Réessaie.' : 'Google sign-in failed. Please try again.'
+        return tr3('La connexion Google a échoué. Réessaie.', 'Login Google gagal. Coba lagi.', 'Google sign-in failed. Please try again.')
       default:
-        return fr ? "Impossible de démarrer la conversation. Réessaie." : 'Could not start the conversation. Please try again.'
+        return tr3("Impossible de démarrer la conversation. Réessaie.", 'Tidak bisa memulai percakapan. Coba lagi.', 'Could not start the conversation. Please try again.')
     }
   }
 
@@ -635,7 +649,7 @@ export default function SendMessagePage() {
                 {isStartingChat ? (
                   <>
                     <div className="ios-arc" />
-                    <span>{locale === 'fr' ? 'Connexion...' : 'Connecting...'}</span>
+                    <span>{tr3('Connexion...', 'Menghubungkan...', 'Connecting...')}</span>
                   </>
                 ) : (
                   <>
@@ -717,7 +731,7 @@ export default function SendMessagePage() {
               }}
             >
               <span>💬</span>
-              <span>{locale === 'fr' ? 'Mes conversations' : 'My conversations'}</span>
+              <span>{tr3('Mes conversations', 'Percakapanku', 'My conversations')}</span>
             </button>
           )}
         </div>
@@ -887,7 +901,7 @@ export default function SendMessagePage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '0' }}>
             <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
             <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.35)', fontWeight: '600', textTransform: 'uppercase' }}>
-              {locale === 'fr' ? 'ou' : 'or'}
+              {tr3('ou', 'atau', 'or')}
             </span>
             <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
           </div>
@@ -908,7 +922,7 @@ export default function SendMessagePage() {
                 <>
                   <div className="ios-arc" />
                   <span style={{ fontSize: '14px', fontWeight: '700', opacity: 0.9 }}>
-                    {locale === 'fr' ? 'Connexion...' : 'Connecting...'}
+                    {tr3('Connexion...', 'Menghubungkan...', 'Connecting...')}
                   </span>
                 </>
               ) : (
