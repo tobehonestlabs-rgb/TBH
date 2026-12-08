@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSupabase } from '@/lib/serverSupabase'
+import { getAuthenticatedUser } from '@/lib/requestUser'
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 
@@ -7,8 +7,7 @@ const TABLE = process.env.NEXT_PUBLIC_SUPABASE_MESSAGE_TABLE || 'messages'
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = getServerSupabase()
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getAuthenticatedUser(req)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { message_id } = await req.json()

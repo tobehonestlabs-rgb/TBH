@@ -1,26 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { getServerSupabase } from '@/lib/serverSupabase'
-import { createClient } from '@supabase/supabase-js'
-
-async function getAuthenticatedUser(req: NextRequest) {
-  const authHeader = req.headers.get('Authorization')
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null
-
-  if (token) {
-    const tokenClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { global: { headers: { Authorization: `Bearer ${token}` } } }
-    )
-    const { data: userData } = await tokenClient.auth.getUser()
-    if (userData?.user) return userData.user
-  }
-
-  const supabase = getServerSupabase()
-  const { data: userData } = await supabase.auth.getUser()
-  return userData?.user ?? null
-}
+import { getAuthenticatedUser } from '@/lib/requestUser'
 
 const FREE_CONVERSATION_LIMIT = 3
 
