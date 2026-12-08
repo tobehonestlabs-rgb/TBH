@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { useTranslation } from '@/lib/i18n'
+import { uploadAvatarFile, hasOwnPhoto } from '@/lib/avatar'
 
 export default function EditProfilePage() {
   const router = useRouter()
@@ -57,13 +58,7 @@ export default function EditProfilePage() {
     try {
       let pfpUrl = currentPfp
       if (imageFile) {
-        const ext = imageFile.name.split('.').pop()
-        const fileName = `${userId}_${Date.now()}_pfp.${ext}`
-        const { error: uploadError } = await supabaseClient.storage
-          .from('avatars').upload(fileName, imageFile, { upsert: true })
-        if (uploadError) throw uploadError
-        const { data: urlData } = supabaseClient.storage.from('avatars').getPublicUrl(fileName)
-        pfpUrl = urlData.publicUrl
+        pfpUrl = await uploadAvatarFile(userId, imageFile)
       }
       const { error: updateError } = await supabaseClient
         .from('users_table')
@@ -81,7 +76,7 @@ export default function EditProfilePage() {
 
   const hasChanges = username.trim() !== originalUsername || imageFile !== null
   const canSave = username.trim().length >= 2 && hasChanges && !saving
-  const displayPfp = imagePreview ?? currentPfp
+  const displayPfp = imagePreview ?? (hasOwnPhoto(currentPfp) ? currentPfp : null)
 
   if (loading) {
     return (
