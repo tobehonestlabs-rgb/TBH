@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { getServerSupabase } from '@/lib/serverSupabase'
+import { getAuthenticatedUser } from '@/lib/requestUser'
 import { VOICE_BUCKET } from '@/lib/voice'
 
 const MESSAGES_TABLE = process.env.NEXT_PUBLIC_SUPABASE_MESSAGE_TABLE || 'messages'
@@ -71,10 +71,9 @@ async function removeStoragePrefix(bucket: string, prefix: string, errors: Clean
   await removeStorageFiles(bucket, paths, errors)
 }
 
-export async function POST(_req: NextRequest) {
+export async function POST(req: NextRequest) {
   try {
-    const supabase = getServerSupabase()
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getAuthenticatedUser(req)
     if (!user) {
       return NextResponse.json({ ok: false, error: 'Not authenticated' }, { status: 401 })
     }
