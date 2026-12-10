@@ -1,10 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.tbhonest.app",
       "sha256_cert_fingerprints": [
+        "9F:68:12:88:5E:EE:D0:D8:73:20:AA:10:A3:B9:02:47:A0:02:23:0E:0B:3F:19:9D:67:CE:B9:0B:E0:6A:51:42",
         "D7:9F:A4:F2:D8:A4:61:1B:07:66:0B:E0:17:9C:B0:AC:BB:95:34:93:8B:CA:8A:98:E4:07:1B:73:E0:74:CF:07",
         "3E:E1:71:E6:99:C9:56:FF:0C:D9:2D:BF:92:96:35:F9:B9:E0:6A:12:ED:5B:E5:2B:B0:2F:D2:6D:C1:5F:D7:D6"
       ]
