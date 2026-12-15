@@ -185,8 +185,12 @@ export default function NotificationInitializer() {
       }
     };
 
-    // Start initialization
-    initializeOneSignal();
+    // Only signed-in users get push notifications, so skip loading the
+    // OneSignal SDK for anonymous visitors (e.g. people on a /send page).
+    // getSession reads local storage and makes no network request.
+    supabaseClient.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) initializeOneSignal();
+    }).catch(() => {});
   }, []);
 
   return null;

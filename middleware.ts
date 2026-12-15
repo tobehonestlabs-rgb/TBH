@@ -21,6 +21,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(callbackUrl, 307)
   }
 
+  // 3. The public send page never needs the signed-in user on the server
+  // (it reads the session in the browser). Skipping the Supabase round trip
+  // here lets the page start loading much sooner.
+  if (path.startsWith('/send/')) {
+    return NextResponse.next()
+  }
+
   let response = NextResponse.next({
     request: {
       headers: request.headers,
