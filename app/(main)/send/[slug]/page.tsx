@@ -591,7 +591,7 @@ export default function SendMessagePage() {
             {recipient?.pfp ? (
               <img src={recipient.pfp} alt="" style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover' }} />
             ) : (
-              <span aria-hidden="true" style={{ width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px' }}>🎉</span>
+              <img src="/assets/Party-120.png" alt="" width={30} height={30} style={{ width: '30px', height: '30px' }} />
             )}
             <p style={{ margin: 0, fontSize: '14px', color: 'rgba(255,255,255,0.75)' }}>
               <span style={{ color: '#FFF', fontWeight: 800 }}>{t.delivered}</span>{' '}
