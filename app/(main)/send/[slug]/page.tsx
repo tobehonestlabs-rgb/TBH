@@ -4,9 +4,12 @@ import { FormEvent, useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabaseClient } from '@/lib/supabaseClient'
 import InAppBrowserBanner from '@/app/components/InAppBrowserBanner'
-import ImageEditor from '@/app/components/ImageEditor'
+import dynamic from 'next/dynamic'
 import { getStoredLocale, getT, useTranslation, type T } from '@/lib/i18n'
 import { collectFingerprintSignals, hashFingerprint } from '@/lib/deviceFingerprint'
+
+// The photo editor is only needed once someone picks a photo, so load it then.
+const ImageEditor = dynamic(() => import('@/app/components/ImageEditor'), { ssr: false })
 
 const SUGGESTIONS_MAP: Record<string, string[]> = {
   fr: [
@@ -588,7 +591,7 @@ export default function SendMessagePage() {
             {recipient?.pfp ? (
               <img src={recipient.pfp} alt="" style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover' }} />
             ) : (
-              <img src="/assets/Party.svg" alt="" style={{ width: '30px', height: '30px' }} />
+              <span aria-hidden="true" style={{ width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px' }}>🎉</span>
             )}
             <p style={{ margin: 0, fontSize: '14px', color: 'rgba(255,255,255,0.75)' }}>
               <span style={{ color: '#FFF', fontWeight: 800 }}>{t.delivered}</span>{' '}
