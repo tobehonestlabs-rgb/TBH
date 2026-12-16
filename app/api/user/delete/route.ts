@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getServerSupabase } from '@/lib/serverSupabase'
+import { createClient } from '@supabase/supabase-js'
 import { VOICE_BUCKET } from '@/lib/voice'
 
 const MESSAGES_TABLE = process.env.NEXT_PUBLIC_SUPABASE_MESSAGE_TABLE || 'messages'
@@ -71,10 +72,29 @@ async function removeStoragePrefix(bucket: string, prefix: string, errors: Clean
   await removeStorageFiles(bucket, paths, errors)
 }
 
-export async function POST(_req: NextRequest) {
+// The iOS app sends its session as a Bearer token; the website uses cookies.
+async function getAuthenticatedUser(req: NextRequest) {
+  const authHeader = req.headers.get('authorization')
+  const token = authHeader?.replace(/^Bearer\s+/i, '').trim() || null
+
+  if (token) {
+    const tokenClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
+    const { data } = await tokenClient.auth.getUser(token)
+    if (data?.user) return data.user
+  }
+
+  const supabase = getServerSupabase()
+  const { data } = await supabase.auth.getUser()
+  return data?.user ?? null
+}
+
+export async function POST(req: NextRequest) {
   try {
-    const supabase = getServerSupabase()
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getAuthenticatedUser(req)
     if (!user) {
       return NextResponse.json({ ok: false, error: 'Not authenticated' }, { status: 401 })
     }
@@ -170,6 +190,21 @@ export async function POST(_req: NextRequest) {
     await deleteStep(
       'user_ip_mapping',
       supabaseAdmin.from('user_ip_mapping').delete().eq('user_id', user.id),
+      errors,
+      { optional: true }
+    )
+
+    // users_data references users_table without ON DELETE CASCADE, so it must go first
+    // or the profile delete below fails with a foreign key error.
+    await deleteStep(
+      'users_data',
+      supabaseAdmin.from('users_data').delete().eq('user_id', user.id),
+      errors,
+      { optional: true }
+    )
+    await deleteStep(
+      'ghost_notification_state',
+      supabaseAdmin.from('ghost_notification_state').delete().eq('user_id', user.id),
       errors,
       { optional: true }
     )
