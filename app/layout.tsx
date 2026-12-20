@@ -52,13 +52,14 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="mobile-web-app-capable" content="yes" />
-        {/* Google Fonts: Outfit */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap" rel="stylesheet" />
+        {/* Outfit is self-hosted by next/font above, so no Google Fonts request here */}
+        {/* Open the Supabase connection early: the send page reads the recipient from it */}
+        {process.env.NEXT_PUBLIC_SUPABASE_URL && (
+          <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL.trim()} crossOrigin="anonymous" />
+        )}
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-icon-180.png" />
-        {/* Snapchat Creative Kit SDK & Sticker Metadata */}
+        {/* Snapchat sticker metadata */}
         <meta property="snapchat:sticker" content="https://tbht.link/icons/icon-512.png" />
-        <script src="https://sdk.snapkit.com/js/v1/create.js" async></script>
       </head>
       <body className={`${outfit.variable} ${outfit.className} font-sans`}>
         {children}
