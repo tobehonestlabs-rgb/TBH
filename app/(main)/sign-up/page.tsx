@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import { createBrowserClient } from '@supabase/ssr'
 import { useTranslation } from '@/lib/i18n'
+import GoogleSignInButton from '@/app/components/GoogleSignInButton'
 
 const CARD_ROWS = [
   [
@@ -224,8 +225,14 @@ export default function AuthPage() {
         >
           {!showEmailForm ? (
             <>
+              <GoogleSignInButton
+                locale={locale}
+                onFallbackClick={handleGoogleLogin}
+                onSignedIn={() => { window.location.href = '/auth/callback' }}
+                onError={() => setLoading(false)}
+                fallback={(onClick) => (
               <button
-                onClick={handleGoogleLogin}
+                onClick={onClick}
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 bg-[#0D0D0D] text-white rounded-[14px] active:scale-95 transition-transform disabled:opacity-50"
                 style={{ height: '48px' }}
@@ -239,6 +246,8 @@ export default function AuthPage() {
                   </>
                 )}
               </button>
+                )}
+              />
 
               <button
                 onClick={() => setShowEmailForm(true)}

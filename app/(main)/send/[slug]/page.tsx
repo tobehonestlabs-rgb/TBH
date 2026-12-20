@@ -3,7 +3,7 @@
 import { FormEvent, useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabaseClient } from '@/lib/supabaseClient'
-import InAppBrowserBanner from '@/app/components/InAppBrowserBanner'
+import GoogleSignInButton from '@/app/components/GoogleSignInButton'
 import ImageEditor from '@/app/components/ImageEditor'
 import { getStoredLocale, getT, useTranslation, type T } from '@/lib/i18n'
 import { collectFingerprintSignals, hashFingerprint } from '@/lib/deviceFingerprint'
@@ -276,6 +276,7 @@ export default function SendMessagePage() {
   const [currentUser, setCurrentUser] = useState<any>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isStartingChat, setIsStartingChat] = useState(false)
+  const [showSignInSheet, setShowSignInSheet] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
@@ -432,34 +433,48 @@ export default function SendMessagePage() {
       }
     }
 
-    // 2. Not authenticated -> store intent in localStorage, sessionStorage AND URL query params!
+    // 2. Not authenticated -> ask them to sign in with Google in a small sheet.
+    // Google's own button (GIS) shows "TBH / tbht.link" instead of the Supabase address.
+    setIsStartingChat(false)
+    setShowSignInSheet(true)
+  }
+
+  // Store the chat intent in localStorage, sessionStorage AND the callback URL,
+  // so /auth/callback can open the right conversation whichever sign-in path ran.
+  const saveGhostIntent = (): string => {
+    const cleanSlug = decodeURIComponent(slug as string).trim()
+    const targetId = recipient?.user_id
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('tbh_is_ghost_auth', 'true')
+      localStorage.setItem('tbh_ghost_chat_target_slug', cleanSlug)
+      if (targetId) localStorage.setItem('tbh_ghost_chat_target_id', targetId)
+      if (message.trim()) localStorage.setItem('tbh_ghost_draft_msg', message.trim())
+
+      sessionStorage.setItem('tbh_is_ghost_auth', 'true')
+      sessionStorage.setItem('tbh_ghost_chat_target_slug', cleanSlug)
+      if (targetId) sessionStorage.setItem('tbh_ghost_chat_target_id', targetId)
+      if (message.trim()) sessionStorage.setItem('tbh_ghost_draft_msg', message.trim())
+    }
+
+    // Come back to the exact same site (tbht.link or www.tbht.link). The Google sign-in
+    // secret (PKCE verifier) and the saved draft live in this browser for this site only,
+    // so returning to a different domain loses them and the visitor ends up on the landing page.
+    const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://tbht.link'
+    const callbackUrl = new URL(`${baseOrigin}/auth/callback`)
+    callbackUrl.searchParams.set('ghost', '1')
+    callbackUrl.searchParams.set('slug', cleanSlug)
+    if (targetId) callbackUrl.searchParams.set('target', targetId)
+    return callbackUrl.toString()
+  }
+
+  // Old redirect flow, used when Google's button can't load.
+  const startGoogleRedirect = async () => {
+    setIsStartingChat(true)
+    setError(null)
     try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('tbh_is_ghost_auth', 'true')
-        localStorage.setItem('tbh_ghost_chat_target_slug', cleanSlug)
-        if (targetId) localStorage.setItem('tbh_ghost_chat_target_id', targetId)
-        if (message.trim()) localStorage.setItem('tbh_ghost_draft_msg', message.trim())
-
-        sessionStorage.setItem('tbh_is_ghost_auth', 'true')
-        sessionStorage.setItem('tbh_ghost_chat_target_slug', cleanSlug)
-        if (targetId) sessionStorage.setItem('tbh_ghost_chat_target_id', targetId)
-        if (message.trim()) sessionStorage.setItem('tbh_ghost_draft_msg', message.trim())
-      }
-
-      // Come back to the exact same site (tbht.link or www.tbht.link). The Google sign-in
-      // secret (PKCE verifier) and the saved draft live in this browser for this site only,
-      // so returning to a different domain loses them and the visitor ends up on the landing page.
-      const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://tbht.link'
-      const callbackUrl = new URL(`${baseOrigin}/auth/callback`)
-      callbackUrl.searchParams.set('ghost', '1')
-      callbackUrl.searchParams.set('slug', cleanSlug)
-      if (targetId) callbackUrl.searchParams.set('target', targetId)
-
       await supabaseClient.auth.signInWithOAuth({
         provider: 'google',
-        options: {
-          redirectTo: callbackUrl.toString(),
-        },
+        options: { redirectTo: saveGhostIntent() },
       })
     } catch (err: any) {
       console.error('[send-start-chat] oauth error:', err)
@@ -467,6 +482,70 @@ export default function SendMessagePage() {
       setError('Failed to connect with Google')
     }
   }
+
+  // Signed in through Google's button: hand over to /auth/callback, which
+  // finds the session and opens the conversation.
+  const finishGoogleSignIn = () => {
+    setShowSignInSheet(false)
+    setIsStartingChat(true)
+    window.location.href = saveGhostIntent()
+  }
+
+  const signInSheet = showSignInSheet ? (
+    <div
+      onClick={() => setShowSignInSheet(false)}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 9000,
+        background: 'rgba(0,0,0,0.6)',
+        display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%', maxWidth: '420px',
+          background: '#161616', borderRadius: '28px 28px 0 0',
+          padding: '24px 22px calc(28px + env(safe-area-inset-bottom))',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px',
+          fontFamily: font,
+        }}
+      >
+        <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.2)' }} />
+        <p style={{ color: '#fff', fontSize: '18px', fontWeight: 800, margin: '4px 0 0', textAlign: 'center' }}>
+          {tr3('Connecte-toi pour discuter', 'Masuk untuk mulai chat', 'Sign in to start chatting')}
+        </p>
+        <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: '13px', margin: 0, textAlign: 'center', lineHeight: 1.5 }}>
+          {tr3(
+            "Tu restes anonyme : la personne ne verra jamais ton nom ni ton email.",
+            'Kamu tetap anonim: dia tidak akan pernah melihat nama atau emailmu.',
+            'You stay anonymous: they never see your name or email.'
+          )}
+        </p>
+        <GoogleSignInButton
+          locale={locale}
+          onSignedIn={finishGoogleSignIn}
+          onError={() => setError(chatErrorText('auth_failed'))}
+          onFallbackClick={() => { setShowSignInSheet(false); startGoogleRedirect() }}
+          fallback={(onClick) => (
+            <button
+              type="button"
+              onClick={onClick}
+              style={{
+                width: '100%', height: '48px', borderRadius: '99px', border: 'none',
+                background: '#fff', color: '#000', fontSize: '15px', fontWeight: 700,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                cursor: 'pointer', fontFamily: font,
+              }}
+            >
+              <img src="/assets/social_media_icons/google_icon.svg" alt="" width={17} height={17} />
+              {tr3('Continuer avec Google', 'Lanjutkan dengan Google', 'Continue with Google')}
+            </button>
+          )}
+        />
+        {error && <p style={{ color: '#F87171', fontSize: '13px', margin: 0, textAlign: 'center' }}>{error}</p>}
+      </div>
+    </div>
+  ) : null
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -575,6 +654,7 @@ export default function SendMessagePage() {
         position: 'relative',
       }}>
         <style>{GLOBAL_STYLES}</style>
+        {signInSheet}
 
         <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', width: '100%' }}>
 
@@ -697,7 +777,7 @@ export default function SendMessagePage() {
       alignItems: 'center', padding: '0 20px 48px',
       position: 'relative',
     }}>
-      <InAppBrowserBanner />
+      {signInSheet}
       <style>{GLOBAL_STYLES}</style>
 
       <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>

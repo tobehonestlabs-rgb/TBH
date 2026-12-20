@@ -5,6 +5,26 @@ import { useTranslation } from '@/lib/i18n'
 
 type Browser = 'instagram' | 'whatsapp' | 'facebook' | null
 
+// Google blocks sign-in inside these apps' built-in browsers ("disallowed_useragent").
+export function detectInAppBrowser(): Browser {
+  return detectBrowser()
+}
+
+// Try to jump straight to the phone's real browser, keeping the current URL.
+// Android: an intent:// link opens Chrome (or stays put if Chrome is missing).
+// iOS 17+: x-safari-https:// opens Safari from most in-app browsers.
+export function openInExternalBrowser() {
+  if (typeof window === 'undefined') return
+  const { host, pathname, search, hash, href } = window.location
+  if (/Android/i.test(navigator.userAgent)) {
+    window.location.href =
+      `intent://${host}${pathname}${search}${hash}#Intent;scheme=https;package=com.android.chrome;` +
+      `S.browser_fallback_url=${encodeURIComponent(href)};end`
+  } else if (/iP(hone|ad|od)/.test(navigator.userAgent)) {
+    window.location.href = `x-safari-https://${host}${pathname}${search}${hash}`
+  }
+}
+
 function detectBrowser(): Browser {
   if (typeof navigator === 'undefined') return null
   const ua = navigator.userAgent
@@ -40,7 +60,10 @@ function Step({ n, text }: { n: number; text: string }) {
   )
 }
 
-export default function InAppBrowserBanner() {
+// Shown when someone tries to sign in from Instagram / Facebook / WhatsApp's
+// built-in browser. Pass onClose so it can be dismissed: sending an anonymous
+// message works fine in those browsers, only Google sign-in doesn't.
+export default function InAppBrowserBanner({ onClose }: { onClose?: () => void } = {}) {
   const { t } = useTranslation()
   const [browser, setBrowser] = useState<Browser>(null)
   const [copied, setCopied] = useState(false)
@@ -81,6 +104,20 @@ export default function InAppBrowserBanner() {
         display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center',
       }}>
 
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            style={{
+              alignSelf: 'flex-end', marginBottom: '-12px', background: 'transparent', border: 'none',
+              color: 'rgba(255,255,255,0.5)', fontSize: '22px', lineHeight: 1, cursor: 'pointer', padding: 0,
+            }}
+          >
+            ×
+          </button>
+        )}
+
         {/* Icon */}
         <div style={{
           width: '60px', height: '60px', borderRadius: '16px',
@@ -118,11 +155,25 @@ export default function InAppBrowserBanner() {
         </div>
 
         <button
-          onClick={handleCopy}
+          type="button"
+          onClick={openInExternalBrowser}
           style={{
             width: '100%', padding: '15px', borderRadius: '99px', border: 'none',
-            background: copied ? '#22C55E' : '#FFFFFF',
-            color: copied ? '#fff' : '#000',
+            background: '#FFFFFF', color: '#000',
+            fontSize: '15px', fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          {t.openInBrowser ? `${t.openInBrowser} (${targetBrowser})` : `Open in ${targetBrowser}`}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopy}
+          style={{
+            width: '100%', padding: '13px', borderRadius: '99px',
+            border: '1px solid rgba(255,255,255,0.2)',
+            background: copied ? '#22C55E' : 'transparent',
+            color: '#fff',
             fontSize: '15px', fontWeight: 700, cursor: 'pointer',
             transition: 'all 0.2s ease',
           }}
