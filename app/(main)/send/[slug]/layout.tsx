@@ -66,6 +66,11 @@ export async function generateMetadata({
       description,
       images: [iconUrl],
     },
+    // Safari's Smart App Banner: "Open" when TBH is installed, "Get" otherwise.
+    itunes: {
+      appId: '6845147401',
+      appArgument: url,
+    },
     other: {
       'snapchat:sticker': iconUrl,
       'snapchat:sticker:width': '512',
