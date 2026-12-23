@@ -244,6 +244,7 @@ export async function GET(req: NextRequest) {
         .from('conversation_messages')
         .select('conversation_id, sender_id, created_at')
         .in('conversation_id', convIds)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
 
       if (lastMsgs) {
