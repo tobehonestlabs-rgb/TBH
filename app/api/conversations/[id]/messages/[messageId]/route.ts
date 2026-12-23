@@ -42,6 +42,18 @@ async function findOwnMessage(client: SupabaseClient, { id, messageId }: Params[
   return { message: data, error }
 }
 
+/** True when a report on this conversation is waiting for review (migration 0012), or when we cannot tell. */
+async function hasOpenReport(conversationId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from('content_reports')
+    .select('id')
+    .eq('conversation_id', conversationId)
+    .is('reviewed_at', null)
+    .limit(1)
+  if (error) console.error('[chat message delete] report lookup failed:', error)
+  return !!error || (data ?? []).length > 0
+}
+
 /** PATCH { content }: edit the text of your own message, up to 15 minutes after sending it. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   const client = callerClient(req)
@@ -77,6 +89,11 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     extractPhotoUrls(message.photos, message.image_url),
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
   )
+  if (files.length > 0 && await hasOpenReport(message.conversation_id)) {
+    // The report links to this file. Whoever handles the report still has to see it.
+    console.warn('[chat message delete] file kept for an open report:', files)
+    return NextResponse.json({ message: { ...data, photos: [] } })
+  }
   for (const { bucket, path } of files) {
     const { error: removeError } = await supabaseAdmin.storage.from(bucket).remove([path])
     // The message itself is gone, so this is not a failure for the user, but the file must be cleaned up.
