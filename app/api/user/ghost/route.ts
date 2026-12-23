@@ -10,6 +10,7 @@ import { createClient } from '@supabase/supabase-js'
 //   profile_failed      could not create the visitor's users_table row
 //   target_not_found    the link's owner does not exist
 //   self_chat           the visitor opened their own link
+//   conversation_blocked one of the two blocked the other
 //   conversation_failed the conversations insert failed
 function fail(error: string, status: number, detail?: string) {
   console.error(`[ghost-api] ${error}`, detail ?? '')
@@ -146,6 +147,9 @@ export async function POST(req: NextRequest) {
         .select('id')
         .single()
 
+      if (convError?.message.includes('conversation_blocked')) {
+        return fail('conversation_blocked', 403)
+      }
       if (convError || !newConv) {
         return fail('conversation_failed', 500, `${convError?.code} ${convError?.message}`)
       }

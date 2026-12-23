@@ -57,6 +57,35 @@ async function checkConversationLimit(userId: string): Promise<NextResponse | nu
   return null
 }
 
+function conversationInsertFailed(message: string) {
+  // Raised by trg_refuse_blocked_conversation when one side blocked the other.
+  const blocked = message.includes('conversation_blocked')
+  return NextResponse.json(
+    { error: blocked ? 'conversation_blocked' : message },
+    { status: blocked ? 403 : 500 },
+  )
+}
+
+/**
+ * Leaves out the conversations this user blocked. The service-role client skips the
+ * row security policy that hides them from the apps.
+ */
+async function withoutBlocked(userId: string, convs: any[]): Promise<any[]> {
+  const { data, error } = await supabaseAdmin
+    .from('sender_blocks')
+    .select('conversation_id, blocked_user_id')
+    .eq('blocker_id', userId)
+    .or('conversation_id.not.is.null,blocked_user_id.not.is.null')
+  if (error) throw new Error(error.message)
+
+  const convIds = new Set((data ?? []).map(b => b.conversation_id).filter(Boolean))
+  const userIds = new Set((data ?? []).map(b => b.blocked_user_id).filter(Boolean))
+  return convs.filter(c => {
+    const otherId = c.participant_1 === userId ? c.participant_2 : c.participant_1
+    return !convIds.has(c.id) && !userIds.has(otherId)
+  })
+}
+
 export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser(req)
@@ -108,9 +137,7 @@ export async function POST(req: NextRequest) {
         .select()
         .single()
 
-      if (createError) {
-        return NextResponse.json({ error: createError.message }, { status: 500 })
-      }
+      if (createError) return conversationInsertFailed(createError.message)
       return NextResponse.json({ conversation: created })
     }
 
@@ -170,7 +197,7 @@ export async function POST(req: NextRequest) {
       .select()
       .single()
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return conversationInsertFailed(error.message)
     return NextResponse.json({
       conversation: {
         ...created,
@@ -196,7 +223,7 @@ export async function GET(req: NextRequest) {
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-    const convs = data ?? []
+    const convs = await withoutBlocked(user.id, data ?? [])
 
     // If any conversation has original_message_id, fetch those messages' content
     const origIds = Array.from(new Set(convs.map((c: any) => c.original_message_id).filter(Boolean)))

@@ -218,7 +218,7 @@ export type T = {
   resetBtn?: string
   applyCropBtn?: string
   editPhotoTitle?: string
-  oneTimeUnlockForever?: string
+  oneTimeUnlock30Days?: string
   offlineTitle?: string
   offlineDesc?: string
   retryBtn?: string
@@ -449,7 +449,7 @@ const en: T = {
   resetBtn: 'Reset',
   applyCropBtn: 'Apply Crop',
   editPhotoTitle: 'Edit photo',
-  oneTimeUnlockForever: 'One-time unlock, forever',
+  oneTimeUnlock30Days: 'One-time payment, 30 days of Pro',
   offlineTitle: "You're offline",
   offlineDesc: 'Check your connection and try again.',
   retryBtn: 'Retry',
@@ -680,7 +680,7 @@ const fr: T = {
   resetBtn: 'Réinitialiser',
   applyCropBtn: 'Appliquer le recadrage',
   editPhotoTitle: 'Modifier la photo',
-  oneTimeUnlockForever: 'Déblocage unique, pour toujours',
+  oneTimeUnlock30Days: 'Paiement unique, 30 jours de Pro',
   offlineTitle: 'Tu es hors ligne',
   offlineDesc: 'Vérifie ta connexion et réessaie.',
   retryBtn: 'Réessayer',
@@ -2192,7 +2192,7 @@ const id: T = {
   resetBtn: 'Atur ulang',
   applyCropBtn: 'Terapkan potongan',
   editPhotoTitle: 'Edit foto',
-  oneTimeUnlockForever: 'Sekali bayar, terbuka selamanya',
+  oneTimeUnlock30Days: 'Sekali bayar, Pro selama 30 hari',
   offlineTitle: 'Kamu sedang offline',
   offlineDesc: 'Cek koneksimu lalu coba lagi.',
   retryBtn: 'Coba lagi',

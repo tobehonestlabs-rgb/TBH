@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { apiFetch } from '@/lib/api'
+import { getSafetyText } from '@/lib/safetyText'
 import { formatMessageTime, formatGroupLabel, groupMessagesByDate } from '@/lib/chatUtils'
 import GifPicker, { GifResult } from './GifPicker'
 import ImageEditor from './ImageEditor'
@@ -867,7 +868,9 @@ export default function ChatPage({
   initialConversationId?: string | null
   onClearInitialConversation?: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
+  const safety = getSafetyText(locale)
+  const safetyBusyRef = useRef(false)
   const [convs, setConvs]           = useState<Conversation[]>([])
   const [loading, setLoading]       = useState(true)
   const [myUserId, setMyUserId]     = useState<string | null>(profile?.user_id ?? null)
@@ -1377,7 +1380,7 @@ export default function ChatPage({
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const deleteConversation = async (convId: string) => {
-    const ok = window.confirm('Delete this conversation? This cannot be undone.')
+    const ok = window.confirm(safety.deleteChatConfirm)
     if (!ok) return
     setDeletingId(convId)
     // optimistic UI remove
@@ -1393,10 +1396,43 @@ export default function ChatPage({
       }
     } catch (e) {
       console.error('Delete conversation error', e)
+      window.alert(safety.actionFailed)
       // reload list if delete failed
       fetchConvs()
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  const reportConversation = async (convId: string) => {
+    if (safetyBusyRef.current || !window.confirm(safety.reportChatConfirm)) return
+    safetyBusyRef.current = true
+    try {
+      const { error } = await supabaseClient.rpc('report_conversation', { p_conversation_id: convId })
+      if (error) throw error
+      window.alert(safety.reported)
+    } catch (e) {
+      console.error('Report conversation error', e)
+      window.alert(safety.actionFailed)
+    } finally {
+      safetyBusyRef.current = false
+    }
+  }
+
+  const blockConversation = async (convId: string) => {
+    if (safetyBusyRef.current || !window.confirm(safety.blockChatConfirm)) return
+    safetyBusyRef.current = true
+    try {
+      const { error } = await supabaseClient.rpc('block_conversation', { p_conversation_id: convId })
+      if (error) throw error
+      setConvs(prev => prev.filter(c => c.id !== convId))
+      if (selectedRef.current?.id === convId) closeConv()
+      window.alert(safety.blocked)
+    } catch (e) {
+      console.error('Block conversation error', e)
+      window.alert(safety.actionFailed)
+    } finally {
+      safetyBusyRef.current = false
     }
   }
 
@@ -1977,13 +2013,32 @@ export default function ChatPage({
                     </button>
                     <div className="h-[1px] bg-[#F2F2F4] mx-3" />
                     <button
+                      onClick={() => { setShowMenu(false); reportConversation(selected.id); }}
+                      className="w-full px-4 py-3 text-left text-[14px] font-medium text-[#FF3B30] hover:bg-[#FFF2F2] active:bg-[#FFE5E5] flex items-center gap-2.5 transition-colors"
+                    >
+                      <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#FF3B30" strokeWidth="2">
+                        <path d="M4 22v-7M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                      {safety.report}
+                    </button>
+                    <button
+                      onClick={() => { setShowMenu(false); blockConversation(selected.id); }}
+                      className="w-full px-4 py-3 text-left text-[14px] font-medium text-[#FF3B30] hover:bg-[#FFF2F2] active:bg-[#FFE5E5] flex items-center gap-2.5 transition-colors"
+                    >
+                      <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#FF3B30" strokeWidth="2">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M5.6 5.6l12.8 12.8" strokeLinecap="round"/>
+                      </svg>
+                      {safety.block}
+                    </button>
+                    <button
                       onClick={() => { setShowMenu(false); deleteConversation(selected.id); }}
                       className="w-full px-4 py-3 text-left text-[14px] font-medium text-[#FF3B30] hover:bg-[#FFF2F2] active:bg-[#FFE5E5] flex items-center gap-2.5 transition-colors"
                     >
                       <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#FF3B30" strokeWidth="2">
                         <path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
-                      Supprimer la conversation
+                      {safety.deleteChat}
                     </button>
                   </div>
                 </>

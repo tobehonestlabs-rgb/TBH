@@ -49,7 +49,12 @@ export default function AccountDeletionPage() {
             <div>
               <h2 className="font-bold text-black mb-4 text-sm uppercase tracking-wide">How to Request Account Deletion</h2>
               <p className="mb-4">
-                To request the permanent deletion of your account and all associated data, please follow these steps:
+                You can delete your account yourself, straight away: open the TBH app or{' '}
+                <Link href="/settings" className="font-bold text-black underline hover:text-gray-700">tbht.link/settings</Link>,
+                go to Settings, then tap <span className="font-bold text-black">Delete my account</span>.
+              </p>
+              <p className="mb-4">
+                If you can no longer sign in, send us a request by email instead:
               </p>
               
               <ol className="space-y-4">
@@ -78,13 +83,16 @@ export default function AccountDeletionPage() {
             <div>
               <h2 className="font-bold text-black mb-3 text-sm uppercase tracking-wide">Processing Timeframe</h2>
               <p>
-                Our privacy team will verify ownership and complete the permanent deletion of your account within <span className="font-bold text-black">48 to 72 hours</span>. Once completed, all your messages, chat history, and profile data will be permanently removed and cannot be recovered.
+                Deletion from the settings is immediate. For requests by email, our privacy team will verify ownership and complete the permanent deletion of your account within <span className="font-bold text-black">48 to 72 hours</span>. Once completed, all your messages, chat history, and profile data will be permanently removed and cannot be recovered.
               </p>
             </div>
 
             {/* Legal & Billing retention notice */}
             <div className="border-l-2 border-black pl-4 py-1 space-y-2">
               <h2 className="font-bold text-black text-xs uppercase tracking-widest">Notice regarding billing & legal retention</h2>
+              <p className="text-[13px] text-gray-500 leading-normal">
+                If a message or conversation was reported, we keep a copy of the reported content so that our team can review it and protect other users.
+              </p>
               <p className="text-[13px] text-gray-500 leading-normal">
                 Financial transaction records (such as Google Play subscription payment receipts) will be retained for the minimum statutory period required by applicable accounting and tax laws. If you have an active TBH Pro subscription, please cancel it directly in Google Play Subscriptions to prevent recurring charges.
               </p>

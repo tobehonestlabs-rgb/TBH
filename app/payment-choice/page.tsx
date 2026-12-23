@@ -22,7 +22,7 @@ export default function PaymentChoicePage() {
     try {
       const { data: { session } } = await supabaseClient.auth.getSession()
       if (!session?.user) {
-        router.push('/login')
+        router.push('/sign-up')
         return
       }
 
@@ -49,7 +49,7 @@ export default function PaymentChoicePage() {
             👑
           </div>
           <h1 className="text-2xl font-bold">TBH Pro</h1>
-          <p className="text-white/40 text-sm">{t.oneTimeUnlockForever || 'Déblocage unique, pour toujours'}</p>
+          <p className="text-white/40 text-sm">{t.oneTimeUnlock30Days || 'Paiement unique, 30 jours de Pro'}</p>
           <p className="text-white/60 text-sm mt-2">Redirection sécurisée vers GeniusPay</p>
         </div>
 
