@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { PLAY_APP_NAME, PLAY_DEVELOPER_NAME } from '@/lib/childSafety'
 
 export default function LegalPage() {
   return (
@@ -24,11 +25,11 @@ export default function LegalPage() {
         {/* --- TERMS OF SERVICE --- */}
         <section>
           <h1 className="text-4xl font-black tracking-tighter mb-8 italic">Terms of Service</h1>
-          <p className="text-xs text-gray-400 mb-8 font-semibold uppercase tracking-widest">Last Updated: October 25, 2026</p>
+          <p className="text-xs text-gray-400 mb-8 font-semibold uppercase tracking-widest">Last Updated: December 23, 2026</p>
           
           <div className="space-y-8 text-[15px] leading-relaxed text-gray-600">
             <p>
-              Welcome to <span className="font-bold text-black">TBH</span>. By accessing our platform, you agree to the following terms. We’ve kept this short and clear because we know you have better things to do.
+              Welcome to <span className="font-bold text-black">TBH</span>, listed on Google Play as “{PLAY_APP_NAME}” and developed by {PLAY_DEVELOPER_NAME}. By accessing our platform, you agree to the following terms. We’ve kept this short and clear because we know you have better things to do.
             </p>
 
             <div>
@@ -58,10 +59,10 @@ export default function LegalPage() {
                 4. Child Safety & Zero Tolerance for CSAE / CSAM
               </h2>
               <p className="text-[14px] leading-relaxed text-red-900">
-                TBH maintains a <span className="font-bold text-black">strict Zero-Tolerance Policy</span> regarding Child Sexual Abuse Material (CSAM) and Child Sexual Exploitation and Abuse (CSAE). Any attempt to produce, solicit, store, or transmit CSAM, or to groom or endanger minors, will result in immediate and permanent account deletion, IP and device bans, and mandatory reporting to the <span className="font-bold text-black">National Center for Missing & Exploited Children (NCMEC)</span> and global law enforcement authorities.
+                TBH maintains a <span className="font-bold text-black">strict Zero-Tolerance Policy</span> regarding Child Sexual Abuse Material (CSAM) and Child Sexual Exploitation and Abuse (CSAE). Producing, soliciting, storing, or sharing CSAM, and grooming, sextorting, or sexually exploiting anyone under 18, are explicitly prohibited. We remove this content, permanently delete or block the account responsible, and report confirmed CSAM to the <span className="font-bold text-black">National Center for Missing & Exploited Children (NCMEC)</span> or the competent regional authority.
               </p>
               <p className="text-[13px] pt-1 font-semibold">
-                Read our full, dedicated standards: <Link href="/safety" className="underline font-bold text-black hover:text-red-700">TBH Child Safety & Protection Policy →</Link>
+                Read our full, dedicated standards: <Link href="/safety" className="underline font-bold text-black hover:text-red-700">TBH Child Safety Standards →</Link>{' · '}<Link href="/safety/fr" lang="fr" className="underline font-bold text-black hover:text-red-700">Français →</Link>
               </p>
             </div>
 
@@ -77,7 +78,7 @@ export default function LegalPage() {
         <hr className="border-gray-100" />
 
         {/* --- PRIVACY POLICY --- */}
-        <section>
+        <section id="privacy">
           <h1 className="text-4xl font-black tracking-tighter mb-8 italic">Privacy Policy</h1>
           
           <div className="space-y-8 text-[15px] leading-relaxed text-gray-600">

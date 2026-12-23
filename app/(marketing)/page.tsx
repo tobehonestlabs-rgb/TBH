@@ -473,7 +473,7 @@ export default function LandingPage() {
               </p>
               <strong>Real talk. Real people. A little more kindness.</strong>
               <a href="/safety" className="text-link">
-                Read our safety & privacy policy →
+                Read our child safety standards →
               </a>
             </div>
           </div>
@@ -517,8 +517,9 @@ export default function LandingPage() {
               </div>
               <div>
                 <small>THE DETAILS</small>
-                <a href="/safety">Privacy policy</a>
+                <a href="/legal#privacy">Privacy policy</a>
                 <a href="/legal">Terms of use</a>
+                <a href="/safety">Child safety</a>
               </div>
             </div>
           </div>
