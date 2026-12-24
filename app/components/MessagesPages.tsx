@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { supabaseClient } from '@/lib/supabaseClient'
 import { apiFetch } from '@/lib/api'
+import { getSafetyText } from '@/lib/safetyText'
 import { getT, useTranslation } from '@/lib/i18n'
 import InsightsMap from './InsightsMap'
 import GifPicker, { GifResult } from './GifPicker'
@@ -890,7 +891,9 @@ async function generatePhotoReplyCard(
 export default function MessagesPage({ onUnreadChange, isActive, profile, onOpenChat }: Props) {
   const isPro = !!profile?.active_subscription &&
     (!profile.subscription_end || new Date(profile.subscription_end).getTime() > Date.now())
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
+  const safety = getSafetyText(locale)
+  const safetyBusyRef = useRef(false)
   const [messages, setMessages]         = useState<Message[]>([])
   const [loading, setLoading]           = useState(true)
   const [selectedMsg, setSelectedMsg]   = useState<Message | null>(null)
@@ -995,6 +998,17 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
     setup()
     return () => { mounted = false; if (ch) supabaseClient.removeChannel(ch).catch(() => {}) }
   }, [onUnreadChange]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reloadMessages = async () => {
+    if (!userIdRef.current) return
+    const { data, error } = await supabaseClient
+      .from('messages').select('*')
+      .eq('to_user', userIdRef.current)
+      .order('created_at', { ascending: false })
+    if (error || !data) return
+    setMessages(data)
+    onUnreadChange(data.some((m: Message) => !m.isOpened))
+  }
 
   const openSheet = async (msg: Message) => {
     if (!msg.isOpened) {
@@ -1246,9 +1260,43 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
   }
 
   const handleReport = async () => {
-    if (!selectedMsg) return
-    try { await supabaseClient.from('messages').update({ reported: true } as any).eq('message_id', selectedMsg.message_id) } catch {}
-    closeSheet()
+    if (!selectedMsg || safetyBusyRef.current || !window.confirm(safety.reportMessageConfirm)) return
+    safetyBusyRef.current = true
+    try {
+      // A refused update returns no row and no error, so ask for the row back.
+      const { data, error } = await supabaseClient.from('messages')
+        .update({ reported: true })
+        .eq('message_id', selectedMsg.message_id)
+        .select('message_id')
+      if (error || !data?.length) throw error ?? new Error('No message updated')
+      window.alert(safety.reported)
+      closeSheet()
+    } catch (err) {
+      console.error('Report message error:', err)
+      window.alert(safety.actionFailed)
+    } finally {
+      safetyBusyRef.current = false
+    }
+  }
+
+  const handleBlockSender = async () => {
+    if (!selectedMsg || safetyBusyRef.current || !window.confirm(safety.blockSenderConfirm)) return
+    safetyBusyRef.current = true
+    try {
+      const { error } = await supabaseClient.rpc('block_message_sender', { p_message_id: selectedMsg.message_id })
+      if (error) throw error
+      const blockedId = selectedMsg.message_id
+      setMessages(prev => prev.filter(m => m.message_id !== blockedId))
+      window.alert(safety.blocked)
+      closeSheet()
+      // The other messages of this sender are hidden by the server: read the list again.
+      await reloadMessages()
+    } catch (err: any) {
+      console.error('Block sender error:', err)
+      window.alert(err?.message === 'sender_unknown' ? safety.senderUnknown : safety.actionFailed)
+    } finally {
+      safetyBusyRef.current = false
+    }
   }
 
   const handleShare = async (platform: SharePlatformChoice) => {
@@ -1360,12 +1408,20 @@ export default function MessagesPage({ onUnreadChange, isActive, profile, onOpen
           >
             {/* Top bar */}
             <div className="flex items-center justify-between px-5 pt-4 pb-2 flex-shrink-0">
-              <button onClick={handleReport} className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: '#FFF0EE' }} title={t.report || 'Signaler'}>
+              <div className="flex items-center gap-2">
+              <button onClick={handleReport} className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: '#FFF0EE' }} title={safety.report} aria-label={safety.report}>
                 <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
                   <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" stroke="#FF3B30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                   <line x1="4" y1="22" x2="4" y2="15" stroke="#FF3B30" strokeWidth="2" strokeLinecap="round"/>
                 </svg>
               </button>
+              <button onClick={handleBlockSender} className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: '#FFF0EE' }} title={safety.block} aria-label={safety.block}>
+                <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" stroke="#FF3B30" strokeWidth="2"/>
+                  <path d="M5.6 5.6l12.8 12.8" stroke="#FF3B30" strokeWidth="2" strokeLinecap="round"/>
+                </svg>
+              </button>
+              </div>
               <div className="w-10 h-[5px] rounded-full bg-[#E8E8E8]" />
               <button onClick={closeSheet} className="w-8 h-8 rounded-full bg-[#F2F2F2] flex items-center justify-center active:scale-90 transition-transform">
                 <svg width="13" height="13" fill="none" viewBox="0 0 24 24">

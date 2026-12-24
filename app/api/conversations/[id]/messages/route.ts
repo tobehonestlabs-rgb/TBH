@@ -191,7 +191,12 @@ export async function POST(
       .single()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      // Raised by trg_refuse_blocked_chat_message when one side blocked the other.
+      const blocked = error.message.includes('conversation_blocked')
+      return NextResponse.json(
+        { error: blocked ? 'conversation_blocked' : error.message },
+        { status: blocked ? 403 : 500 },
+      )
     }
 
     // Mettre à jour la conversation

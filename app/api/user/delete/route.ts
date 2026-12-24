@@ -3,11 +3,13 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getServerSupabase } from '@/lib/serverSupabase'
 import { createClient } from '@supabase/supabase-js'
 import { VOICE_BUCKET } from '@/lib/voice'
+import { extractPhotoUrls } from '@/lib/chatImages'
 
 const MESSAGES_TABLE = process.env.NEXT_PUBLIC_SUPABASE_MESSAGE_TABLE || 'messages'
 const USERS_TABLE = process.env.NEXT_PUBLIC_SUPABASE_USERS_TABLE || 'users_table'
 const SHARE_LINKS_TABLE = process.env.NEXT_PUBLIC_SUPABASE_SHARE_LINKS_TABLE || 'share_links'
 const MESSAGE_IMAGES_BUCKET = process.env.NEXT_PUBLIC_SUPABASE_BUCKET || 'images'
+const CHAT_IMAGES_BUCKET = 'chat_images'
 const AVATARS_BUCKET = process.env.NEXT_PUBLIC_SUPABASE_AVATAR_BUCKET || 'avatars'
 
 type CleanupError = {
@@ -48,28 +50,80 @@ async function deleteStep(
   }
 }
 
+const STORAGE_REMOVE_BATCH = 500
+const STORAGE_LIST_PAGE = 1000
+const ROWS_PAGE = 1000
+
 async function removeStorageFiles(bucket: string, paths: Array<string | null>, errors: CleanupError[]) {
   const uniquePaths = Array.from(new Set(paths.filter((path): path is string => Boolean(path))))
-  if (uniquePaths.length === 0) return
 
-  const { error } = await supabaseAdmin.storage.from(bucket).remove(uniquePaths)
-  if (error) {
-    console.warn('[delete-account] storage cleanup skipped:', { bucket, paths: uniquePaths, error })
+  for (let i = 0; i < uniquePaths.length; i += STORAGE_REMOVE_BATCH) {
+    const { error } = await supabaseAdmin.storage.from(bucket).remove(uniquePaths.slice(i, i + STORAGE_REMOVE_BATCH))
+    if (error) errors.push({ step: `storage ${bucket}`, message: error.message })
   }
 }
 
 async function removeStoragePrefix(bucket: string, prefix: string, errors: CleanupError[]) {
-  const { data, error } = await supabaseAdmin.storage.from(bucket).list(prefix)
-  if (error) {
-    console.warn('[delete-account] storage prefix cleanup skipped:', { bucket, prefix, error })
-    return
+  const paths: string[] = []
+  for (let offset = 0; ; offset += STORAGE_LIST_PAGE) {
+    const { data, error } = await supabaseAdmin.storage.from(bucket).list(prefix, { limit: STORAGE_LIST_PAGE, offset })
+    if (error) {
+      errors.push({ step: `storage list ${bucket}`, message: error.message })
+      return
+    }
+    // Folders come back without an id; only files can be removed.
+    paths.push(...(data ?? []).filter(item => item.id).map(item => `${prefix}/${item.name}`))
+    if (!data || data.length < STORAGE_LIST_PAGE) break
   }
 
-  const paths = (data ?? [])
-    .filter(item => item.name)
-    .map(item => `${prefix}/${item.name}`)
-
   await removeStorageFiles(bucket, paths, errors)
+}
+
+type ChatFileRow = {
+  id: string
+  sender_id: string | null
+  image_url: string | null
+  photos: unknown
+  audio_path: string | null
+}
+
+/**
+ * Removes the photos and voice notes of the given conversations. The URLs come from the
+ * clients, so a photo is only removed when its name shows that it belongs to the message:
+ *   chat_images/<sender id>/…     uploaded by the website
+ *   images/chat_<message id>.jpg  uploaded by the apps
+ */
+async function removeChatFiles(conversationIds: string[], errors: CleanupError[]) {
+  const voice: Array<string | null> = []
+  const webPhotos: string[] = []
+  const appPhotos: string[] = []
+
+  for (let from = 0; ; from += ROWS_PAGE) {
+    const { data, error } = await supabaseAdmin
+      .from('conversation_messages')
+      .select('id, sender_id, image_url, photos, audio_path')
+      .in('conversation_id', conversationIds)
+      .order('id')
+      .range(from, from + ROWS_PAGE - 1)
+    if (error) {
+      errors.push({ step: 'read chat files', message: error.message, code: error.code })
+      return
+    }
+    for (const row of (data ?? []) as ChatFileRow[]) {
+      voice.push(row.audio_path)
+      for (const url of extractPhotoUrls(row.photos, row.image_url)) {
+        const webPath = storagePathFromPublicUrl(url, CHAT_IMAGES_BUCKET)
+        if (webPath && row.sender_id && webPath.startsWith(`${row.sender_id}/`)) webPhotos.push(webPath)
+        const appPath = storagePathFromPublicUrl(url, MESSAGE_IMAGES_BUCKET)
+        if (appPath?.toLowerCase() === `chat_${row.id}.jpg`.toLowerCase()) appPhotos.push(appPath)
+      }
+    }
+    if (!data || data.length < ROWS_PAGE) break
+  }
+
+  await removeStorageFiles(VOICE_BUCKET, voice, errors)
+  await removeStorageFiles(CHAT_IMAGES_BUCKET, webPhotos, errors)
+  await removeStorageFiles(MESSAGE_IMAGES_BUCKET, appPhotos, errors)
 }
 
 // The iOS app sends its session as a Bearer token; the website uses cookies.
@@ -138,20 +192,27 @@ export async function POST(req: NextRequest) {
       .map((conversation: { id: string | null }) => conversation.id)
       .filter((id): id is string => Boolean(id))
 
-    if (conversationIds.length > 0) {
-      // Voice notes live in a private bucket under <owner>/<conversation>/; remove the files
-      // before their rows go away.
-      const { data: voiceRows } = await supabaseAdmin
-        .from('conversation_messages')
-        .select('audio_path')
-        .in('conversation_id', conversationIds)
-        .not('audio_path', 'is', null)
-      await removeStorageFiles(
-        VOICE_BUCKET,
-        (voiceRows ?? []).map((row: { audio_path: string | null }) => row.audio_path),
-        errors
-      )
+    // Files first: their paths are only known from the rows deleted below. If a file can't be
+    // removed, stop here so that the account still exists and the person can try again.
+    if (conversationIds.length > 0) await removeChatFiles(conversationIds, errors)
+    await removeStoragePrefix(CHAT_IMAGES_BUCKET, user.id, errors)
+    if (slug) await removeStoragePrefix(MESSAGE_IMAGES_BUCKET, slug, errors)
+    if (avatarPath) {
+      // Many profiles share the default avatar: only remove a file nobody else uses.
+      const { count, error: avatarError } = await supabaseAdmin
+        .from(USERS_TABLE)
+        .select('user_id', { count: 'exact', head: true })
+        .eq('pfp', profile!.pfp)
+        .neq('user_id', user.id)
+      if (avatarError) errors.push({ step: 'avatar in use', message: avatarError.message, code: avatarError.code })
+      else if (count === 0) await removeStorageFiles(AVATARS_BUCKET, [avatarPath], errors)
+    }
+    if (errors.length > 0) {
+      console.error('[delete-account] file cleanup failed:', errors)
+      return NextResponse.json({ ok: false, error: 'Account cleanup failed', details: errors }, { status: 500 })
+    }
 
+    if (conversationIds.length > 0) {
       await deleteStep(
         'conversation_messages by conversation',
         supabaseAdmin.from('conversation_messages').delete().in('conversation_id', conversationIds),
@@ -207,15 +268,6 @@ export async function POST(req: NextRequest) {
       supabaseAdmin.from('ghost_notification_state').delete().eq('user_id', user.id),
       errors,
       { optional: true }
-    )
-
-    if (slug) {
-      await removeStoragePrefix(MESSAGE_IMAGES_BUCKET, slug, errors)
-    }
-    await removeStorageFiles(
-      AVATARS_BUCKET,
-      [avatarPath],
-      errors
     )
 
     await deleteStep(

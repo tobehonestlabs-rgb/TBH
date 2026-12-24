@@ -24,16 +24,18 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     }
 
     // Delete messages in conversation_messages
-    await supabaseAdmin
+    const { error: messagesError } = await supabaseAdmin
       .from('conversation_messages')
       .delete()
       .eq('conversation_id', convId)
+    if (messagesError) return NextResponse.json({ error: messagesError.message }, { status: 500 })
 
     // Delete conversation
-    await supabaseAdmin
+    const { error: convDeleteError } = await supabaseAdmin
       .from('conversations')
       .delete()
       .eq('id', convId)
+    if (convDeleteError) return NextResponse.json({ error: convDeleteError.message }, { status: 500 })
 
     return NextResponse.json({ ok: true })
   } catch (e: any) {

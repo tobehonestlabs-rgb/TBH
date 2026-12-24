@@ -59,7 +59,7 @@ export default function TBHProScreen({ onClose, onSuccess }: Props) {
             👑
           </div>
           <p className="text-white font-black text-[24px] tracking-tight">TBH Pro</p>
-          <p className="text-white/40 text-[13px] mt-1">{t.cancelAnytime || 'Déblocage unique, à vie'}</p>
+          <p className="text-white/40 text-[13px] mt-1">{t.oneTimeUnlock30Days || 'Paiement unique, 30 jours de Pro'}</p>
         </div>
         <div className="flex flex-col gap-2.5 mb-7">
           {[

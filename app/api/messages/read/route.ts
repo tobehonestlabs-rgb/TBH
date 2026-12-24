@@ -15,7 +15,8 @@ export async function POST(req: NextRequest) {
     if (!message_id) return NextResponse.json({ error: 'Missing message_id' }, { status: 400 })
 
     // Use admin client to bypass RLS
-    await supabaseAdmin.from(TABLE).update({ isOpened: true }).eq('message_id', message_id).eq('to_user', user.id)
+    const { error } = await supabaseAdmin.from(TABLE).update({ isOpened: true }).eq('message_id', message_id).eq('to_user', user.id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
     return NextResponse.json({ ok: true })
   } catch (e: any) {

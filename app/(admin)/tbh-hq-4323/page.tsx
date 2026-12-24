@@ -3,6 +3,7 @@ import { getAdminSession } from '@/lib/adminAuth'
 import { getDashboardStats, CHART_DAYS } from '@/lib/adminStats'
 import AdminLogin from './AdminLogin'
 import DailyBars from './DailyBars'
+import Reports from './Reports'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -25,7 +26,7 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
   )
 }
 
-export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string; msgs?: string } }) {
+export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string; msgs?: string; report?: string } }) {
   const session = getAdminSession()
   if (!session) return <AdminLogin error={searchParams?.e} />
 
@@ -38,6 +39,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         <style>{CSS}</style>
         <h1>TBH HQ</h1>
         <p className="hq-error">Could not load stats: {String(e?.message ?? e)}</p>
+        <Reports failed={searchParams?.report === 'failed'} />
       </main>
     )
   }
@@ -63,6 +65,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           </form>
         </div>
       </header>
+
+      <Reports failed={searchParams?.report === 'failed'} />
 
       <section>
         <h2>Users</h2>
@@ -185,4 +189,8 @@ const CSS = `
 .hq-toggle a{color:var(--text-secondary);text-decoration:none;font-size:13px;padding:6px 12px;border-radius:8px}
 .hq-toggle a.on{background:#2e2e2e;color:var(--text-primary)}
 .hq-error{color:#ff8a80;margin-top:16px}
+.hq-report-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.hq-report-lines{list-style:none;margin:12px 0 0;padding:0;max-height:320px;overflow-y:auto}
+.hq-report-lines li{border-top:1px solid #222;padding:8px 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.hq-report-lines a{color:var(--series-1)}
 `

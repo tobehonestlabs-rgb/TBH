@@ -11,35 +11,25 @@ export default function NotificationSetup() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null)
 
   useEffect(() => {
-    const checkAndPrompt = async () => {
-      if (typeof window === 'undefined') return
+    // Already installed, or the person said no
+    if (window.matchMedia('(display-mode: standalone)').matches) return
+    if (window.localStorage.getItem(A2HS_PROMPT_CHOICE_KEY) === 'dismissed') return
 
-      // Check if already installed
-      if (window.matchMedia('(display-mode: standalone)').matches) {
-        return
-      }
-
-      const choice = window.localStorage.getItem(A2HS_PROMPT_CHOICE_KEY)
-      if (choice === 'dismissed') return
-
-      // Listen for beforeinstallprompt event
-      const handleBeforeInstallPrompt = (e: Event) => {
-        e.preventDefault()
-        setDeferredPrompt(e)
-        const timeout = window.setTimeout(() => setShowPrompt(true), 900)
-        return () => window.clearTimeout(timeout)
-      }
-
-      window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt as EventListener)
-
-      // If event already fired, show prompt after a delay
-      if (!deferredPrompt) {
-        const timeout = window.setTimeout(() => setShowPrompt(true), 1500)
-        return () => window.clearTimeout(timeout)
-      }
+    // Only browsers that fire this event can install from a button. Elsewhere (Safari, Firefox)
+    // "Add" could not do anything, so the prompt never shows.
+    let timeout: number | undefined
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault()
+      setDeferredPrompt(e)
+      window.clearTimeout(timeout)
+      timeout = window.setTimeout(() => setShowPrompt(true), 900)
     }
 
-    checkAndPrompt()
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+      window.clearTimeout(timeout)
+    }
   }, [])
 
   const handleAdd = async () => {

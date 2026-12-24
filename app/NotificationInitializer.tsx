@@ -144,11 +144,12 @@ export default function NotificationInitializer() {
             console.log('🟢 External User ID set:', user.id);
 
             // 4. Check permission status
-            const permission = OneSignal.Notifications.permission;
+            // `permission` is a boolean in SDK v16; `permissionNative` is the browser's own value.
+            const permission = OneSignal.Notifications.permissionNative;
             console.log('📱 Current permission status:', permission);
 
             // 5. Request permission if needed
-            if (permission === 'default' || permission === 'notDetermined') {
+            if (permission === 'default') {
               console.log('📱 Requesting notification permission...');
               const result = await OneSignal.Notifications.requestPermission();
               console.log('📱 Permission result:', result);
