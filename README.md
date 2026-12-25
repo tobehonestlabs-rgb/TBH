@@ -1,5 +1,18 @@
 # TBH
 
+## Payments
+
+Configure these Vercel environment variables:
+
+- `GENIUSPAY_API_KEY`, `GENIUSPAY_API_SECRET`, and `GENIUSPAY_WEBHOOK_SECRET` for GeniusPay.
+- `GlobalPriceAmount` and `GlobalCurrency` for GeniusPay checkout outside Africa.
+- `Africa_Amount` and `Africa_Currency` for GeniusPay checkout in Africa.
+- `NEXT_PUBLIC_APP_URL=https://tbhonest.net`.
+
+Configure GeniusPay's webhook URL as `https://tbhonest.net/api/geniuspay/webhook` and subscribe to `payment.success`. GeniusPay's hosted checkout is a one-time payment; each successful checkout grants 30 days of access, and renewals must currently be initiated again by the customer. Set the amounts and currencies to values accepted by your GeniusPay account. Vercel's country header selects the Africa settings for African visitors; all other or missing country codes use the Global settings.
+
+The Lemon Squeezy checkout has been removed. Its webhook endpoint remains available only to process lifecycle events for existing subscriptions.
+
 
 
 ## Getting started
@@ -23,38 +36,6 @@ git push -uf origin main
 <<<<<<< HEAD
 ## Integrate with your tools
 =======
-## Feedback & Admin Pages
-
-- `app/feedback/page.tsx`: page en français avec le questionnaire complet et une zone libre.
-- `app/admin/page.tsx`: boîte de réception pour lire les réponses et compter les téléchargements test.
-- `app/api/feedback/route.ts`: endpoints POST/GET connectés à Supabase.
-
-### Supabase (tables suggérées)
-
-- `feedback` (par défaut, overridable via `SUPABASE_FEEDBACK_TABLE`)
-  - `id` (uuid, primary key, default `uuid_generate_v4()`)
-  - `created_at` (timestamp, default `now()`)
-  - `comprehension`, `onboarding`, `friction_moment`, `main_emotion`, `action_trigger`
-  - `viral_loop`, `viral_reason`, `safety_comfort`, `safety_reason`, `sensitive_options`
-  - `payment_intent`, `verdict`, `verdict_reason`, `open_note`, `source`
-- `downloads` (overridable via `SUPABASE_DOWNLOADS_TABLE`)
-  - Minimal: `id` (uuid), `created_at` (timestamp). One row = un téléchargement.
-
-Env vars (déjà utilisées ailleurs) :
-
-```
-SUPABASE_URL=...
-SUPABASE_SERVICE_ROLE_KEY=...
-SUPABASE_FEEDBACK_TABLE=feedback
-SUPABASE_FEEDBACK_COLUMN=feedbacks
-SUPABASE_DOWNLOADS_TABLE=downloads
-```
-
-### API
-
-- `POST /api/feedback` — enregistre une réponse (JSON). Champs obligatoires : `comprehension`, `onboarding`, `viralLoop`, `safetyComfort`, `sensitiveOptions`, `verdict`. Champ libre : `openNote`.
-- `GET /api/feedback` — retourne `{ feedback, downloads }` (limité à 200 entrées, ordre décroissant).
-
 ## Design Guide (web + React Native)
 
 - Palette : fond noir, texte blanc, accents verre (`glass`, `glass-card` dans `globals.css`).
