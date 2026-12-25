@@ -261,3 +261,8 @@
   }
 }
 
+
+/* My own chat bubbles open a menu on long press; without this a phone selects the text instead. */
+@media (hover: none) and (pointer: coarse) {
+  .touch-select-none { -webkit-user-select: none; user-select: none; }
+}

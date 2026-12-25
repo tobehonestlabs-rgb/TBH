@@ -231,6 +231,17 @@ export type T = {
   voiceTooShort?: string
   voiceTooLarge?: string
   voiceUnsupported?: string
+  messageOptions?: string
+  editMessage?: string
+  deleteMessage?: string
+  editingMessage?: string
+  messageEdited?: string
+  messageDeleted?: string
+  deleteMessageTitle?: string
+  deleteMessageDesc?: string
+  editWindowExpired?: string
+  messageGone?: string
+  messageActionFailed?: string
 }
 
 const en: T = {
@@ -462,6 +473,17 @@ const en: T = {
   voiceTooShort: 'That recording was too short.',
   voiceTooLarge: 'That recording is too large to send.',
   voiceUnsupported: 'Voice messages are not supported in this browser.',
+  messageOptions: 'Message options',
+  editMessage: 'Edit',
+  deleteMessage: 'Delete',
+  editingMessage: 'Editing message',
+  messageEdited: 'edited',
+  messageDeleted: 'Message deleted',
+  deleteMessageTitle: 'Delete this message?',
+  deleteMessageDesc: 'It will be removed for both of you. This cannot be undone.',
+  editWindowExpired: 'A message can only be edited for 15 minutes after it is sent.',
+  messageGone: 'This message no longer exists.',
+  messageActionFailed: 'That did not work. Try again.',
 }
 
 const fr: T = {
@@ -693,6 +715,17 @@ const fr: T = {
   voiceTooShort: 'Enregistrement trop court.',
   voiceTooLarge: 'Enregistrement trop lourd pour être envoyé.',
   voiceUnsupported: "Les messages vocaux ne sont pas pris en charge sur ce navigateur.",
+  messageOptions: 'Options du message',
+  editMessage: 'Modifier',
+  deleteMessage: 'Supprimer',
+  editingMessage: 'Modification du message',
+  messageEdited: 'modifié',
+  messageDeleted: 'Message supprimé',
+  deleteMessageTitle: 'Supprimer ce message ?',
+  deleteMessageDesc: 'Il sera supprimé pour vous deux. Cette action est définitive.',
+  editWindowExpired: "Un message peut être modifié pendant 15 minutes après l'envoi.",
+  messageGone: "Ce message n'existe plus.",
+  messageActionFailed: "Ça n'a pas marché. Réessaie.",
 }
 
 const es: T = {

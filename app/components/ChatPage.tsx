@@ -13,6 +13,7 @@ import { extractPhotoUrls } from '@/lib/chatImages'
 import { startShare } from '@/lib/shareTracking'
 import { UserProfile } from '@/types'
 import { VOICE_PREVIEW_TEXT, formatVoiceDuration } from '@/lib/voice'
+import { canDeleteMessage, canEditMessage, isNewerVersion } from '@/lib/chatMessageActions'
 import VoicePlayer from './voice/VoicePlayer'
 import { useVoiceRecorder, isVoiceRecordingSupported } from './voice/useVoiceRecorder'
 
@@ -44,6 +45,8 @@ type ConvMsg = {
   audio_url?: string | null
   audio_duration_ms?: number | null
   audio_mime?: string | null
+  edited_at?: string | null
+  deleted_at?: string | null
   // Client-only fields for messages that are not confirmed by the server yet
   _status?: 'sending' | 'failed'
   _payload?: OutgoingPayload
@@ -82,6 +85,32 @@ function mergeIncoming(prev: ConvMsg[], incoming: ConvMsg): ConvMsg[] | null {
     return next
   }
   return [...prev, incoming]
+}
+
+/**
+ * Applies an edit or a deletion to the message and to the replies quoting it (they carry a copy
+ * of its text). Returns the same array when nothing changed.
+ */
+function applyMessageChange(prev: ConvMsg[], incoming: ConvMsg): ConvMsg[] {
+  const current = prev.find(m => m.id === incoming.id)
+  if (!current || !isNewerVersion(current, incoming)) return prev
+  const photos = extractPhotoUrls(incoming.photos, incoming.image_url)
+  return prev.map(m => {
+    if (m.id === incoming.id) {
+      return {
+        ...m,
+        ...incoming,
+        photos,
+        image_url: incoming.image_url || photos[0] || null,
+        // Realtime rows carry no signed URL: keep the one we have, unless the message is gone.
+        audio_url: incoming.deleted_at ? null : incoming.audio_url ?? m.audio_url,
+      }
+    }
+    if (m.reply_to_id !== incoming.id) return m
+    return incoming.deleted_at
+      ? { ...m, reply_to_id: null, reply_to_content: null }
+      : { ...m, reply_to_content: incoming.content }
+  })
 }
 
 function timeAgo(iso: string): string {
@@ -508,6 +537,7 @@ function MessageBubbleRow({
   onOpenFull,
   onRetry,
   onRefreshAudio,
+  onOpenActions,
   isAnimated,
   t,
 }: {
@@ -522,22 +552,44 @@ function MessageBubbleRow({
   onOpenFull: (url: string) => void
   onRetry: (m: ConvMsg) => void
   onRefreshAudio: (m: ConvMsg) => void
+  onOpenActions: (m: ConvMsg) => void
   isAnimated: boolean
   t: any
 }) {
   const [dragOffset, setDragOffset] = useState(0)
   const touchStartX = useRef(0)
+  const touchStartY = useRef(0)
   const isDragging = useRef(false)
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Long press (or right click) on my own message: edit, delete
+  const hasActions = isMine && !m._status && !m.deleted_at
+
+  const cancelPress = () => {
+    if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null }
+  }
+  useEffect(() => cancelPress, [])
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (m._status) return // no swipe-to-reply on a message the server has not saved yet
+    if (m._status || m.deleted_at) return // no swipe-to-reply on a message the server has not saved yet
     touchStartX.current = e.touches[0].clientX
+    touchStartY.current = e.touches[0].clientY
     isDragging.current = true
+    if (hasActions) {
+      cancelPress()
+      pressTimer.current = setTimeout(() => {
+        pressTimer.current = null
+        isDragging.current = false
+        setDragOffset(0)
+        try { navigator.vibrate?.(20) } catch {}
+        onOpenActions(m)
+      }, 450)
+    }
   }
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!isDragging.current) return
     const deltaX = e.touches[0].clientX - touchStartX.current
+    if (Math.abs(deltaX) > 8 || Math.abs(e.touches[0].clientY - touchStartY.current) > 8) cancelPress()
     if (deltaX > 0) {
       setDragOffset(Math.min(deltaX * 0.55, 65))
     } else {
@@ -546,6 +598,7 @@ function MessageBubbleRow({
   }
 
   const handleTouchEnd = () => {
+    cancelPress()
     if (!isDragging.current) return
     isDragging.current = false
     if (dragOffset >= 40) {
@@ -570,11 +623,15 @@ function MessageBubbleRow({
   return (
     <div
       id={`msg-${m.id}`}
-      className={`relative group flex flex-col ${isMine ? 'items-end' : 'items-start'} ${isPrevSame ? 'mt-1' : 'mt-2.5'} ${isAnimated ? 'msg-appear' : ''} ${m._status === 'sending' ? 'opacity-60' : ''}`}
+      className={`relative group flex flex-col ${hasActions ? 'touch-select-none' : ''} ${isMine ? 'items-end' : 'items-start'} ${isPrevSame ? 'mt-1' : 'mt-2.5'} ${isAnimated ? 'msg-appear' : ''} ${m._status === 'sending' ? 'opacity-60' : ''}`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={() => { cancelPress(); isDragging.current = false; setDragOffset(0) }}
+      onContextMenu={hasActions ? e => { e.preventDefault(); cancelPress(); onOpenActions(m) } : undefined}
       style={{
+        // Otherwise a long press on a phone selects the text instead of opening the menu
+        ...(hasActions ? { WebkitTouchCallout: 'none' } : null),
         transform: dragOffset > 0 ? `translateX(${dragOffset}px)` : 'none',
         transition: isDragging.current ? 'none' : 'transform 200ms cubic-bezier(0.2, 0.9, 0.2, 1)',
       }}
@@ -594,20 +651,42 @@ function MessageBubbleRow({
         </div>
       </div>
 
+      {/* Desktop Hover Actions Button (my messages) */}
+      {hasActions && (
+        <button
+          type="button"
+          onClick={() => onOpenActions(m)}
+          aria-label={t.messageOptions || 'Message options'}
+          title={t.messageOptions || 'Message options'}
+          className="hidden group-hover:flex focus-visible:flex absolute top-1/2 -translate-y-1/2 left-8 w-6 h-6 rounded-full bg-black/10 hover:bg-black/20 text-[#0D0D0D] items-center justify-center transition-transform active:scale-90 z-20"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="5" cy="12" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="19" cy="12" r="2.2" />
+          </svg>
+        </button>
+      )}
+
       {/* Desktop Hover Reply Button */}
-      <button
+      {!m.deleted_at && <button
         type="button"
         onClick={() => onReply(m)}
-        className={`hidden group-hover:flex absolute top-1/2 -translate-y-1/2 ${isMine ? 'left-[-30px]' : 'right-[-30px]'} w-6 h-6 rounded-full bg-black/10 hover:bg-black/20 text-[#0D0D0D] items-center justify-center transition-transform active:scale-90 z-20`}
+        className={`hidden group-hover:flex absolute top-1/2 -translate-y-1/2 ${isMine ? 'left-0' : 'right-0'} w-6 h-6 rounded-full bg-black/10 hover:bg-black/20 text-[#0D0D0D] items-center justify-center transition-transform active:scale-90 z-20`}
         title="Répondre"
       >
         <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
           <path d="M9 14l-5-5 5-5M4 9h10a5 5 0 0 1 5 5v3" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
-      </button>
+      </button>}
 
-      {/* Media: GIF */}
-      {m.gif_url ? (
+      {m.deleted_at ? (
+        <div
+          className="max-w-[82%] sm:max-w-[75%] px-4 py-2.5 border border-dashed border-[#D1D1D6]"
+          style={{ borderRadius: bubbleRadius }}
+        >
+          <p className="text-[14px] italic text-[#8E8E93]">{t.messageDeleted || 'Message deleted'}</p>
+        </div>
+      ) : /* Media: GIF */
+      m.gif_url ? (
         <div
           className="max-w-[240px] shadow-sm overflow-hidden flex flex-col transition-all"
           style={{
@@ -824,9 +903,12 @@ function MessageBubbleRow({
       ) : null}
 
       {/* Message status (time, read, sent) */}
-      {(!isNextSame || isLastMine || m._status) && (
+      {(!isNextSame || isLastMine || m._status || (m.edited_at && !m.deleted_at)) && (
         <div className={`flex items-center gap-1 mt-1 px-1 ${isMine ? 'flex-row-reverse' : ''}`}>
           <span className="text-[10px] text-[#A0A0A5]">{formatMessageTime(m.created_at)}</span>
+          {m.edited_at && !m.deleted_at && (
+            <span className="text-[10px] text-[#A0A0A5]">{t.messageEdited || 'edited'}</span>
+          )}
           {m._status === 'failed' ? (
             <button
               type="button"
@@ -843,10 +925,10 @@ function MessageBubbleRow({
             <span className="text-[10px] text-[#A0A0A5]">{t.sendingMsg || 'Envoi…'}</span>
           ) : (
             <>
-              {isMine && m.id === lastReadSentId && (
+              {isMine && !m.deleted_at && m.id === lastReadSentId && (
                 <span className="text-[10px] text-[#2AC642] font-medium">{t.read || 'Lu'}</span>
               )}
-              {isMine && m.id !== lastReadSentId && isLastMine && (
+              {isMine && !m.deleted_at && m.id !== lastReadSentId && isLastMine && (
                 <span className="text-[10px] text-[#A0A0A5]">{t.sent || 'Envoyé'}</span>
               )}
             </>
@@ -915,6 +997,14 @@ export default function ChatPage({
 
   // Reply state
   const [replyingTo, setReplyingTo]       = useState<ConvMsg | null>(null)
+
+  // Edit / delete my own messages
+  const [actionsFor, setActionsFor]       = useState<ConvMsg | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [editing, setEditing]             = useState<ConvMsg | null>(null)
+  const [actionBusy, setActionBusy]       = useState(false)
+  const [actionError, setActionError]     = useState<string | null>(null)
+  const draftBeforeEditRef = useRef('')
 
   // Typing indicator
   const [peerTyping, setPeerTyping]       = useState(false)
@@ -1139,6 +1229,7 @@ export default function ChatPage({
         let next = prev.map(m => (!m.is_read && readIds.has(m.id)) ? { ...m, is_read: true } : m)
         const added: string[] = []
         for (const f of fetched) {
+          next = applyMessageChange(next, f)
           const merged = mergeIncoming(next, f)
           if (!merged) continue
           if (merged.length > next.length) added.push(f.id)
@@ -1297,7 +1388,10 @@ export default function ChatPage({
         filter: `conversation_id=eq.${conv.id}`,
       }, payload => {
         const updated = payload.new as ConvMsg
-        setMsgs(prev => prev.map(m => m.id === updated.id ? { ...m, is_read: updated.is_read } : m))
+        setMsgs(prev => applyMessageChange(
+          prev.map(m => m.id === updated.id ? { ...m, is_read: m.is_read || updated.is_read } : m),
+          updated,
+        ))
       })
       .subscribe(status => {
         realtimeOkRef.current = status === 'SUBSCRIBED'
@@ -1322,6 +1416,9 @@ export default function ChatPage({
     if (peerTypingTimeoutRef.current) clearTimeout(peerTypingTimeoutRef.current)
     setPeerTyping(false)
     setReplyingTo(null)
+    if (editing) cancelEdit()
+    closeActions()
+    setActionError(null)
     if (channelRef.current) { supabaseClient.removeChannel(channelRef.current).catch(() => {}); channelRef.current = null }
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
     selectedRef.current = null
@@ -1530,7 +1627,86 @@ export default function ChatPage({
     deliverMessage(conv.id, m.id, m._payload)
   }
 
+  const closeActions = () => {
+    setActionsFor(null)
+    setConfirmingDelete(false)
+  }
+
+  const setComposerText = (text: string) => {
+    setInput(text)
+    setTimeout(adjustTextareaHeight, 0)
+  }
+
+  const startEdit = (m: ConvMsg) => {
+    closeActions()
+    setActionError(null)
+    setReplyingTo(null)
+    setShowGifPicker(false)
+    if (!editing) draftBeforeEditRef.current = input
+    setEditing(m)
+    setComposerText(m.content ?? '')
+    textareaRef.current?.focus()
+  }
+
+  /** Leaves edit mode and gives back what was being typed before it. */
+  const cancelEdit = () => {
+    setEditing(null)
+    setComposerText(draftBeforeEditRef.current)
+    draftBeforeEditRef.current = ''
+  }
+
+  const actionErrorText = (code?: string) => {
+    switch (code) {
+      case 'edit_window_expired': return t.editWindowExpired || 'A message can only be edited for 15 minutes after it is sent.'
+      case 'message_deleted':
+      case 'message_not_found': return t.messageGone || 'This message no longer exists.'
+      default: return t.messageActionFailed || 'That did not work. Try again.'
+    }
+  }
+
+  /** Sends an edit or a deletion. The server copy is what gets shown, never an optimistic one. */
+  const changeMessage = async (m: ConvMsg, init: RequestInit): Promise<boolean> => {
+    const conv = selectedRef.current
+    if (!conv || actionBusy) return false
+    setActionBusy(true)
+    setActionError(null)
+    try {
+      const r = await apiFetch(`/api/conversations/${conv.id}/messages/${m.id}`, init)
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok || !data?.message) {
+        setActionError(actionErrorText(data?.error))
+        return false
+      }
+      if (selectedRef.current?.id === conv.id) setMsgs(prev => applyMessageChange(prev, data.message))
+      fetchConvs() // the preview in the list may have changed
+      return true
+    } catch (err) {
+      console.error('Message action error:', err)
+      setActionError(actionErrorText())
+      return false
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const saveEdit = async () => {
+    const text = input.trim()
+    if (!editing || !text) return
+    if (text === editing.content?.trim()) { cancelEdit(); return }
+    clearTyping()
+    if (await changeMessage(editing, { method: 'PATCH', body: JSON.stringify({ content: text }) })) cancelEdit()
+  }
+
+  const deleteMessage = async (m: ConvMsg) => {
+    const ok = await changeMessage(m, { method: 'DELETE' })
+    closeActions()
+    if (!ok) return
+    if (editing?.id === m.id) cancelEdit()
+    setReplyingTo(cur => cur?.id === m.id ? null : cur)
+  }
+
   const send = () => {
+    if (editing) { saveEdit(); return }
     const text = input.trim()
     if (!text || !selected) return
     const currentReply = replyingTo
@@ -1724,18 +1900,19 @@ export default function ChatPage({
     setSending(false)
   }
 
-  const lastReadSentId = [...msgs].reverse().find(m => m.sender_id === myUserId && m.is_read)?.id
+  const lastReadSentId = [...msgs].reverse().find(m => m.sender_id === myUserId && m.is_read && !m.deleted_at)?.id
   const groupedMessages = groupMessagesByDate(msgs)
+  const shareableMsgs = msgs.filter(m => !m.deleted_at)
 
   const handleShareChatCard = async () => {
-    if (!selected || msgs.length === 0) return
+    if (!selected || shareableMsgs.length === 0) return
     setShareCardBusy(true)
     const track = startShare({ contentType: 'chat', platform: 'system' })
     try {
       const title = convDisplayName(selected)
       const blob = await generateChatShareCard({
         title,
-        messages: msgs,
+        messages: shareableMsgs,
         myUserId,
         slug: profile?.slug ?? null,
       })
@@ -1978,7 +2155,7 @@ export default function ChatPage({
             <div className="relative flex-shrink-0 flex items-center gap-2">
               <button
                 onClick={handleShareChatCard}
-                disabled={shareCardBusy || !selected || msgs.length === 0}
+                disabled={shareCardBusy || !selected || shareableMsgs.length === 0}
                 className="w-8 h-8 rounded-full bg-[#F5F5F5] hover:bg-[#EBEBEB] flex items-center justify-center active:scale-90 transition-transform disabled:opacity-50"
                 title="Share chat card"
               >
@@ -2108,13 +2285,15 @@ export default function ChatPage({
                         bubbleRadius={bubbleRadius}
                         lastReadSentId={lastReadSentId}
                         onReply={(msg) => {
-                          if (msg._status) return
+                          if (msg._status || msg.deleted_at) return
+                          if (editing) cancelEdit()
                           setReplyingTo(msg)
                           textareaRef.current?.focus()
                         }}
                         onOpenFull={openFullImage}
                         onRetry={retryMessage}
                         onRefreshAudio={refreshAudioUrl}
+                        onOpenActions={msg => { setConfirmingDelete(false); setActionsFor(msg) }}
                         isAnimated={animatingIds.has(m.id)}
                         t={t}
                       />
@@ -2133,6 +2312,55 @@ export default function ChatPage({
             )}
             <div ref={bottomRef} />
           </div>
+
+          {/* Long-press menu on my own message */}
+          {actionsFor && (
+            <div
+              className="absolute inset-0 z-50 flex items-end justify-center"
+              style={{ background: 'rgba(0,0,0,0.45)' }}
+              onClick={() => { if (!actionBusy) closeActions() }}
+            >
+              <div role="dialog" aria-modal="true" aria-label={t.messageOptions || 'Message options'} className="bg-white rounded-t-[28px] w-full px-5 pt-3 pb-10" onClick={e => e.stopPropagation()}>
+                <div className="flex justify-center mb-4">
+                  <div className="w-10 h-1 rounded-full bg-[#DDD]" />
+                </div>
+                {confirmingDelete ? (
+                  <>
+                    <p className="text-[18px] font-bold text-[#0D0D0D]">{t.deleteMessageTitle || 'Delete this message?'}</p>
+                    <p className="text-[14px] text-[#6E6E73] mt-1 mb-5">{t.deleteMessageDesc || 'It will be removed for both of you. This cannot be undone.'}</p>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={actionBusy} onClick={closeActions} className="flex-1 py-3.5 rounded-[14px] bg-[#F2F2F7] text-[#0D0D0D] font-semibold text-[15px] active:scale-95 transition-transform">
+                        {t.cancel || 'Cancel'}
+                      </button>
+                      <button type="button" disabled={actionBusy} onClick={() => deleteMessage(actionsFor)} className="flex-1 py-3.5 rounded-[14px] bg-[#FF3B30] text-white font-bold text-[15px] active:scale-95 transition-transform disabled:opacity-50">
+                        {t.deleteMessage || 'Delete'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[13px] text-[#6E6E73] truncate rounded-[12px] bg-[#F5F5F7] px-3 py-2.5 mb-2">{replyPreviewOf(actionsFor)}</p>
+                    {canEditMessage(actionsFor, myUserId) && (
+                      <button type="button" onClick={() => startEdit(actionsFor)} className="w-full flex items-center gap-3 px-3 py-3.5 rounded-[12px] text-left text-[15px] font-semibold text-[#0D0D0D] active:bg-[#F2F2F7]">
+                        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                          <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                        {t.editMessage || 'Edit'}
+                      </button>
+                    )}
+                    {canDeleteMessage(actionsFor, myUserId) && (
+                      <button type="button" onClick={() => setConfirmingDelete(true)} className="w-full flex items-center gap-3 px-3 py-3.5 rounded-[12px] text-left text-[15px] font-semibold text-[#FF3B30] active:bg-[#FFF2F2]">
+                        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                          <path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                        {t.deleteMessage || 'Delete'}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
 
           {portalTarget && showImageFull && fullImageUrl && createPortal(
             <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.9)' }} onClick={() => setShowImageFull(false)}>
@@ -2193,6 +2421,38 @@ export default function ChatPage({
               </div>
             )}
             
+            {/* Edit banner */}
+            {editing && (
+              <div className="mb-2 relative pointer-events-auto flex items-center justify-between rounded-[18px] bg-white/95 backdrop-blur-md px-3.5 py-2 border border-[#E8E8EC] shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-1 h-8 rounded-full bg-[#0D0D0D] flex-shrink-0" />
+                  <div className="min-w-0 flex-1 text-[13px]">
+                    <p className="font-semibold text-[#0D0D0D] text-[12px]">{t.editingMessage || 'Editing message'}</p>
+                    <p className="text-[#8E8E93] truncate">{editing.content}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  aria-label={t.cancel || 'Cancel'}
+                  className="w-6 h-6 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center text-[#8E8E93] hover:text-[#0D0D0D] transition-colors flex-shrink-0 ml-2"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/>
+                  </svg>
+                </button>
+              </div>
+            )}
+
+            {actionError && (
+              <div role="alert" className="mb-2 pointer-events-auto flex items-center justify-between rounded-[14px] bg-white/95 px-3.5 py-2 border border-[#E8E8EC] text-[13px] text-[#0D0D0D]">
+                <span>{actionError}</span>
+                <button type="button" onClick={() => setActionError(null)} className="ml-2 text-[#8E8E93]" aria-label="Close">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/></svg>
+                </button>
+              </div>
+            )}
+
             {voice.error && (
               <div className="mb-2 pointer-events-auto flex items-center justify-between rounded-[14px] bg-white/95 px-3.5 py-2 border border-[#E8E8EC] text-[13px] text-[#0D0D0D]">
                 <span>
@@ -2262,7 +2522,7 @@ export default function ChatPage({
             /* The Unified Pill Bar with Auto-expanding Textarea */
             <div className="pointer-events-auto flex items-end rounded-[24px] bg-[#F2F2F5] px-2 py-1.5 gap-1.5 shadow-[0_2px_12px_rgba(0,0,0,0.06)] border border-[#E8E8EC]">
               {/* Photo / Camera button */}
-              <label
+              {!editing && <label
                 className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer flex-shrink-0 hover:bg-black/[0.04] mb-0.5"
                 title={t.photo || 'Photo'}
               >
@@ -2273,10 +2533,10 @@ export default function ChatPage({
                   onChange={handleImageSelect}
                   className="hidden"
                 />
-              </label>
+              </label>}
 
               {/* GIF button */}
-              <button
+              {!editing && <button
                 type="button"
                 onClick={toggleGifPicker}
                 aria-pressed={showGifPicker}
@@ -2290,7 +2550,7 @@ export default function ChatPage({
                   alt="GIF"
                   className={`w-5 h-5 ${showGifPicker ? 'invert brightness-0' : 'opacity-70'}`}
                 />
-              </button>
+              </button>}
 
               {/* Auto-expanding Textarea */}
               <textarea
@@ -2302,7 +2562,7 @@ export default function ChatPage({
                 onKeyDown={e => { 
                   if (e.key === 'Enter' && !e.shiftKey) { 
                     e.preventDefault() 
-                    if (imagePreview) {
+                    if (imagePreview && !editing) {
                       sendImage()
                     } else if (input.trim()) {
                       send()
@@ -2316,7 +2576,7 @@ export default function ChatPage({
               />
 
               {/* Mic button (account owner only) when there is nothing to send yet */}
-              {canSendVoice && !input.trim() && !imagePreview && !sending ? (
+              {canSendVoice && !input.trim() && !imagePreview && !sending && !editing ? (
               <button
                 type="button"
                 onClick={() => { voice.clearError(); setShowGifPicker(false); voice.start() }}
@@ -2334,17 +2594,17 @@ export default function ChatPage({
               <button
                 type="button"
                 onClick={() => {
-                  if (imagePreview) {
+                  if (imagePreview && !editing) {
                     sendImage()
                   } else if (input.trim()) {
                     send()
                   }
                 }}
-                disabled={sending || (!input.trim() && !imagePreview)}
+                disabled={sending || actionBusy || (!input.trim() && (!imagePreview || !!editing))}
                 className="w-9 h-9 rounded-full bg-[#0D0D0D] flex items-center justify-center active:scale-90 transition-transform disabled:opacity-20 flex-shrink-0 mb-0.5"
                 title="Envoyer"
               >
-                {sending ? (
+                {sending || (actionBusy && editing) ? (
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <img src="/assets/send.svg" alt="Send" className="w-4 h-4 invert ml-0.5" />

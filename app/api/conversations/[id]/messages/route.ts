@@ -62,14 +62,16 @@ export async function GET(
     if (denied) return denied
 
     // 4. Récupérer les messages (avec supabaseAdmin)
-    //    ?after=<ISO date> ne renvoie que les messages à partir de cette date (polling léger)
+    //    ?after=<ISO date> ne renvoie que les messages envoyés, modifiés ou supprimés
+    //    à partir de cette date (polling léger)
     const after = req.nextUrl.searchParams.get('after')
     let query = supabaseAdmin
       .from('conversation_messages')
       .select('*')
       .eq('conversation_id', id)
     if (after && !Number.isNaN(Date.parse(after))) {
-      query = query.gte('created_at', after)
+      const since = new Date(after).toISOString()
+      query = query.or(`created_at.gte.${since},edited_at.gte.${since},deleted_at.gte.${since}`)
     }
     const { data, error } = await query.order('created_at', { ascending: true })
 
