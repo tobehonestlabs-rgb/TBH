@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { supabaseClient } from '@/lib/supabaseClient'
+import { takeAfterSignIn } from '@/lib/afterSignIn'
 
 export default function AuthCallbackPage() {
   const [statusText, setStatusText] = useState('Signing you in...')
@@ -151,6 +152,13 @@ export default function AuthCallbackPage() {
           .select('user_id, username, is_profile_complete')
           .eq('user_id', session.user.id)
           .maybeSingle()
+
+        // Kept for later when the profile still has to be created: onboarding reads it.
+        const next = profile ? takeAfterSignIn() : null
+        if (next) {
+          window.location.href = next
+          return
+        }
 
         if (profile) {
           if (profile.is_profile_complete === false || !profile.username) {

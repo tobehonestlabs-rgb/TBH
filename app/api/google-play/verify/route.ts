@@ -79,6 +79,14 @@ export async function POST(req: NextRequest) {
       .from('users_table').select('user_id').eq('subscription_reference', purchaseToken).neq('user_id', user.id).maybeSingle()
     if (owner) return NextResponse.json({ error: 'Purchase already linked to another account' }, { status: 409 })
 
+    if (!active) {
+      // An ended Play subscription must not switch off Pro that came from somewhere else (a promo code).
+      const { data: current, error: currentError } = await supabaseAdmin
+        .from('users_table').select('subscription_reference').eq('user_id', user.id).maybeSingle()
+      if (currentError) throw currentError
+      if (current?.subscription_reference !== purchaseToken) return NextResponse.json({ active, subscription_end: end })
+    }
+
     const { error } = await supabaseAdmin.from('users_table').update({
       active_subscription: active,
       subscription_provider: 'google_play',
