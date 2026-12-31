@@ -4,6 +4,7 @@ import { getDashboardStats, CHART_DAYS } from '@/lib/adminStats'
 import AdminLogin from './AdminLogin'
 import DailyBars from './DailyBars'
 import Reports from './Reports'
+import PromoCodes from './PromoCodes'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -26,7 +27,7 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
   )
 }
 
-export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string; msgs?: string; report?: string } }) {
+export default async function AdminDashboardPage({ searchParams }: { searchParams: { e?: string; msgs?: string; report?: string; promo?: string } }) {
   const session = getAdminSession()
   if (!session) return <AdminLogin error={searchParams?.e} />
 
@@ -40,6 +41,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         <h1>TBH HQ</h1>
         <p className="hq-error">Could not load stats: {String(e?.message ?? e)}</p>
         <Reports failed={searchParams?.report === 'failed'} />
+        <PromoCodes message={searchParams?.promo} />
       </main>
     )
   }
@@ -140,6 +142,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         <DailyBars title={`Sharing turned on per day (users still sharing), last ${CHART_DAYS} days`} data={sharing.daily} unit="users" />
       </section>
 
+      <PromoCodes message={searchParams?.promo} />
+
       <section>
         <h2>Latest sign-ups</h2>
         <div className="hq-card">
@@ -189,6 +193,11 @@ const CSS = `
 .hq-toggle a{color:var(--text-secondary);text-decoration:none;font-size:13px;padding:6px 12px;border-radius:8px}
 .hq-toggle a.on{background:#2e2e2e;color:var(--text-primary)}
 .hq-error{color:#ff8a80;margin-top:16px}
+.hq-scroll{overflow-x:auto}
+.hq-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-items:end}
+.hq-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-secondary)}
+.hq-form input{background:var(--surface-0);color:var(--text-primary);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:14px;min-width:0}
+.hq-form .hq-muted{grid-column:1/-1;margin:0}
 .hq-report-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .hq-report-lines{list-style:none;margin:12px 0 0;padding:0;max-height:320px;overflow-y:auto}
 .hq-report-lines li{border-top:1px solid #222;padding:8px 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}

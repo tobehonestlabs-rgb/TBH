@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { supabaseClient } from '@/lib/supabaseClient'
+import { takeAfterSignIn } from '@/lib/afterSignIn'
 import { useTranslation } from '@/lib/i18n'
 import { uploadAvatarFile } from '@/lib/avatar'
 
@@ -84,7 +85,7 @@ const handleFinish = async (skipPhoto = false) => {
     // Profile already exists — just go home, no insert needed
     const { data: existing } = await supabaseClient
       .from('users_table').select('user_id').eq('user_id', user.id).maybeSingle()
-    if (existing) { router.push('/home'); return }
+    if (existing) { router.push(takeAfterSignIn() ?? '/home'); return }
 
     let pfpUrl = ''
 
@@ -129,7 +130,7 @@ const handleFinish = async (skipPhoto = false) => {
       created_at: now,
     })
 
-    router.push('/home')
+    router.push(takeAfterSignIn() ?? '/home')
   } catch (e: unknown) {
       console.error('Full error:', e)
     setError(e instanceof Error ? e.message : 'Something went wrong.')

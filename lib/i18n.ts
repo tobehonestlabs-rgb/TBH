@@ -242,6 +242,23 @@ export type T = {
   editWindowExpired?: string
   messageGone?: string
   messageActionFailed?: string
+  promoHaveCode?: string
+  promoTitle?: string
+  promoSubtitle?: string
+  promoPlaceholder?: string
+  promoApply?: string
+  promoSuccessTitle?: string
+  promoSuccessUntil?: string
+  promoGoHome?: string
+  promoInvalid?: string
+  promoExpired?: string
+  promoUsedUp?: string
+  promoAlreadyUsed?: string
+  promoAlreadyUnlimited?: string
+  promoStoreSubscription?: string
+  promoNoProfile?: string
+  promoTooManyAttempts?: string
+  promoError?: string
 }
 
 const en: T = {
@@ -484,6 +501,23 @@ const en: T = {
   editWindowExpired: 'A message can only be edited for 15 minutes after it is sent.',
   messageGone: 'This message no longer exists.',
   messageActionFailed: 'That did not work. Try again.',
+  promoHaveCode: 'I have a promo code',
+  promoTitle: 'Promo code',
+  promoSubtitle: 'Enter your code to get TBH Pro on your account.',
+  promoPlaceholder: 'YOUR CODE',
+  promoApply: 'Apply code',
+  promoSuccessTitle: 'TBH Pro is on!',
+  promoSuccessUntil: 'You have TBH Pro until {date}, on the website and in the app.',
+  promoGoHome: 'Back to my page',
+  promoInvalid: 'This code does not exist. Check the spelling.',
+  promoExpired: 'This code is no longer valid.',
+  promoUsedUp: 'This code has already been used up.',
+  promoAlreadyUsed: 'You have already used this code.',
+  promoAlreadyUnlimited: 'Your account already has TBH Pro with no end date.',
+  promoStoreSubscription: 'You already have a subscription. Use this code once it ends.',
+  promoNoProfile: 'Finish creating your profile first, then enter your code again.',
+  promoTooManyAttempts: 'Too many attempts. Try again in an hour.',
+  promoError: 'Something went wrong. Try again.',
 }
 
 const fr: T = {
@@ -726,6 +760,23 @@ const fr: T = {
   editWindowExpired: "Un message peut être modifié pendant 15 minutes après l'envoi.",
   messageGone: "Ce message n'existe plus.",
   messageActionFailed: "Ça n'a pas marché. Réessaie.",
+  promoHaveCode: "J'ai un code promo",
+  promoTitle: 'Code promo',
+  promoSubtitle: 'Entre ton code pour activer TBH Pro sur ton compte.',
+  promoPlaceholder: 'TON CODE',
+  promoApply: 'Valider le code',
+  promoSuccessTitle: 'TBH Pro est activé !',
+  promoSuccessUntil: "Tu as TBH Pro jusqu'au {date}, sur le site et dans l'app.",
+  promoGoHome: 'Retour à ma page',
+  promoInvalid: "Ce code n'existe pas. Vérifie l'orthographe.",
+  promoExpired: "Ce code n'est plus valable.",
+  promoUsedUp: 'Ce code a déjà été entièrement utilisé.',
+  promoAlreadyUsed: 'Tu as déjà utilisé ce code.',
+  promoAlreadyUnlimited: 'Ton compte a déjà TBH Pro sans date de fin.',
+  promoStoreSubscription: 'Tu as déjà un abonnement. Utilise ce code quand il sera terminé.',
+  promoNoProfile: "Termine d'abord ton profil, puis entre ton code à nouveau.",
+  promoTooManyAttempts: 'Trop de tentatives. Réessaie dans une heure.',
+  promoError: "Une erreur s'est produite. Réessaie.",
 }
 
 const es: T = {
@@ -886,6 +937,23 @@ const es: T = {
   step2ShareStorySub: 'Pega tu enlace en Instagram o TikTok',
   cardPromptDefault: '¡envíame mensajes anónimos!',
   tapToChangeText: 'Toca para cambiar el texto',
+  promoHaveCode: 'Tengo un código promocional',
+  promoTitle: 'Código promocional',
+  promoSubtitle: 'Escribe tu código para activar TBH Pro en tu cuenta.',
+  promoPlaceholder: 'TU CÓDIGO',
+  promoApply: 'Validar código',
+  promoSuccessTitle: '¡TBH Pro está activado!',
+  promoSuccessUntil: 'Tienes TBH Pro hasta el {date}, en la web y en la app.',
+  promoGoHome: 'Volver a mi página',
+  promoInvalid: 'Este código no existe. Revisa cómo lo escribiste.',
+  promoExpired: 'Este código ya no es válido.',
+  promoUsedUp: 'Este código ya se ha agotado.',
+  promoAlreadyUsed: 'Ya has usado este código.',
+  promoAlreadyUnlimited: 'Tu cuenta ya tiene TBH Pro sin fecha de fin.',
+  promoStoreSubscription: 'Ya tienes una suscripción. Usa este código cuando termine.',
+  promoNoProfile: 'Termina primero tu perfil y vuelve a escribir tu código.',
+  promoTooManyAttempts: 'Demasiados intentos. Inténtalo de nuevo en una hora.',
+  promoError: 'Algo salió mal. Inténtalo de nuevo.',
 }
 
 const pt: T = {
@@ -2238,6 +2306,23 @@ const id: T = {
   voiceTooShort: 'Rekamannya terlalu pendek.',
   voiceTooLarge: 'Rekamannya terlalu besar untuk dikirim.',
   voiceUnsupported: 'Pesan suara tidak didukung di browser ini.',
+  promoHaveCode: 'Aku punya kode promo',
+  promoTitle: 'Kode promo',
+  promoSubtitle: 'Masukkan kodemu untuk mengaktifkan TBH Pro di akunmu.',
+  promoPlaceholder: 'KODEMU',
+  promoApply: 'Pakai kode',
+  promoSuccessTitle: 'TBH Pro sudah aktif!',
+  promoSuccessUntil: 'Kamu punya TBH Pro sampai {date}, di situs dan di aplikasi.',
+  promoGoHome: 'Kembali ke halamanku',
+  promoInvalid: 'Kode ini tidak ada. Periksa lagi ejaannya.',
+  promoExpired: 'Kode ini sudah tidak berlaku.',
+  promoUsedUp: 'Kode ini sudah habis dipakai.',
+  promoAlreadyUsed: 'Kamu sudah memakai kode ini.',
+  promoAlreadyUnlimited: 'Akunmu sudah punya TBH Pro tanpa batas waktu.',
+  promoStoreSubscription: 'Kamu sudah berlangganan. Pakai kode ini setelah langgananmu berakhir.',
+  promoNoProfile: 'Selesaikan profilmu dulu, lalu masukkan kodemu lagi.',
+  promoTooManyAttempts: 'Terlalu banyak percobaan. Coba lagi satu jam lagi.',
+  promoError: 'Terjadi kesalahan. Coba lagi.',
 }
 
 export const SUPPORTED_LOCALES = [

@@ -107,6 +107,12 @@ export default function TBHProScreen({ onClose, onSuccess }: Props) {
           Vous serez redirigé vers GeniusPay pour terminer le paiement.
         </p>
         <button
+          onClick={() => { onClose(); router.push('/promo') }}
+          className="w-full py-3 text-white/70 text-[14px] font-semibold underline underline-offset-4 active:opacity-70 transition-opacity"
+        >
+          {t.promoHaveCode}
+        </button>
+        <button
           onClick={onClose}
           className="w-full py-3 text-white/30 text-[13px] font-semibold active:opacity-70 transition-opacity"
         >
