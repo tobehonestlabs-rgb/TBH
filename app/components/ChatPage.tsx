@@ -13,6 +13,7 @@ import { extractPhotoUrls } from '@/lib/chatImages'
 import { startShare } from '@/lib/shareTracking'
 import { UserProfile } from '@/types'
 import { VOICE_PREVIEW_TEXT, formatVoiceDuration } from '@/lib/voice'
+import { STICKER_PREVIEW_TEXT } from '@/lib/stickers'
 import { canDeleteMessage, canEditMessage, isNewerVersion } from '@/lib/chatMessageActions'
 import VoicePlayer from './voice/VoicePlayer'
 import { useVoiceRecorder, isVoiceRecordingSupported } from './voice/useVoiceRecorder'
@@ -35,6 +36,8 @@ type ConvMsg = {
   sender_id: string
   content: string | null
   gif_url?: string | null
+  // Set on stickers. gif_url then holds the sticker image.
+  sticker_id?: string | null
   image_url?: string | null
   photos?: string[] | string | null
   created_at: string
@@ -318,7 +321,7 @@ async function generateChatShareCard({
 
     const prepared: PreparedMsg[] = visible.map((m) => {
       const isMine = !!(myUserId && m.sender_id === myUserId)
-      const isGif = !!(m.gif_url || (m.content && m.content.trim().toUpperCase() === 'GIF'))
+      const isGif = !m.sticker_id && !!(m.gif_url || (m.content && m.content.trim().toUpperCase() === 'GIF'))
 
       if (isGif) {
         return {
@@ -332,7 +335,7 @@ async function generateChatShareCard({
       }
 
       ctx.font = '500 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-      const text = (m.content || '').trim() || (m.audio_path ? VOICE_PREVIEW_TEXT : '...')
+      const text = (m.content || '').trim() || (m.sticker_id ? STICKER_PREVIEW_TEXT : m.audio_path ? VOICE_PREVIEW_TEXT : '...')
       const lines = wrapChatText(ctx, text, maxTextW)
       const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width))
 
@@ -684,6 +687,27 @@ function MessageBubbleRow({
           style={{ borderRadius: bubbleRadius }}
         >
           <p className="text-[14px] italic text-[#8E8E93]">{t.messageDeleted || 'Message deleted'}</p>
+        </div>
+      ) : /* Sticker: no bubble around it */
+      m.sticker_id && m.gif_url ? (
+        <div className={`flex flex-col gap-1 ${isMine ? 'items-end' : 'items-start'}`}>
+          {m.reply_to_content && (
+            <button
+              type="button"
+              onClick={() => scrollToRepliedMessage(m.reply_to_id)}
+              className="max-w-[240px] px-3 py-1.5 rounded-2xl bg-[#F2F2F4] text-left text-[12px] leading-snug text-[#6E6E73] line-clamp-2"
+            >
+              {cleanReplyPreview(m.reply_to_content)}
+            </button>
+          )}
+          <img
+            src={m.gif_url}
+            alt={STICKER_PREVIEW_TEXT}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="w-[160px] h-[160px] object-contain"
+          />
         </div>
       ) : /* Media: GIF */
       m.gif_url ? (
@@ -1540,7 +1564,7 @@ export default function ChatPage({
   }, [])
 
   const replyPreviewOf = (m: ConvMsg) =>
-    m.content || (m.photos?.length ? 'Photo' : m.gif_url ? 'GIF' : m.audio_path ? VOICE_PREVIEW_TEXT : 'Message')
+    m.content || (m.sticker_id ? STICKER_PREVIEW_TEXT : m.photos?.length ? 'Photo' : m.gif_url ? 'GIF' : m.audio_path ? VOICE_PREVIEW_TEXT : 'Message')
 
   // Sends a text or GIF message. The bubble shows right away; if the request fails
   // it stays in the list marked "Non envoyé · Réessayer" instead of vanishing.
@@ -1862,7 +1886,7 @@ export default function ChatPage({
           image_url: imageUrl,
           photos: [imageUrl],
           reply_to_id: currentReply?.id || null,
-          reply_to_content: currentReply ? (currentReply.content || (currentReply.photos?.length ? 'Photo' : currentReply.gif_url ? 'GIF' : 'Message')) : null,
+          reply_to_content: currentReply ? replyPreviewOf(currentReply) : null,
         }),
       })
       const { message } = await r.json()

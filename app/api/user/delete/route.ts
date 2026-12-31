@@ -4,6 +4,7 @@ import { getServerSupabase } from '@/lib/serverSupabase'
 import { createClient } from '@supabase/supabase-js'
 import { VOICE_BUCKET } from '@/lib/voice'
 import { extractPhotoUrls } from '@/lib/chatImages'
+import { STICKER_BUCKET, stickerPath } from '@/lib/stickers'
 
 const MESSAGES_TABLE = process.env.NEXT_PUBLIC_SUPABASE_MESSAGE_TABLE || 'messages'
 const USERS_TABLE = process.env.NEXT_PUBLIC_SUPABASE_USERS_TABLE || 'users_table'
@@ -126,6 +127,28 @@ async function removeChatFiles(conversationIds: string[], errors: CleanupError[]
   await removeStorageFiles(MESSAGE_IMAGES_BUCKET, appPhotos, errors)
 }
 
+/**
+ * Deletes the stickers this person made, for everyone who added them: a sticker is often a photo
+ * of its maker. The database turns the messages that show one into deleted messages.
+ */
+async function removeOwnStickers(userId: string, errors: CleanupError[]) {
+  for (;;) {
+    const { data, error } = await supabaseAdmin.from('stickers').select('id').eq('creator_id', userId).limit(STORAGE_REMOVE_BATCH)
+    if (error) {
+      // The table comes with migration 0014.
+      if (error.code !== '42P01' && error.code !== 'PGRST205') errors.push({ step: 'read stickers', message: error.message, code: error.code })
+      return
+    }
+    if (!data?.length) return
+    const ids = data.map((row: { id: string }) => row.id)
+    const before = errors.length
+    await removeStorageFiles(STICKER_BUCKET, ids.map(stickerPath), errors)
+    if (errors.length > before) return
+    await deleteStep('stickers', supabaseAdmin.from('stickers').delete().in('id', ids), errors)
+    if (errors.length > before) return
+  }
+}
+
 // The iOS app sends its session as a Bearer token; the website uses cookies.
 async function getAuthenticatedUser(req: NextRequest) {
   const authHeader = req.headers.get('authorization')
@@ -196,6 +219,7 @@ export async function POST(req: NextRequest) {
     // removed, stop here so that the account still exists and the person can try again.
     if (conversationIds.length > 0) await removeChatFiles(conversationIds, errors)
     await removeStoragePrefix(CHAT_IMAGES_BUCKET, user.id, errors)
+    await removeOwnStickers(user.id, errors)
     if (slug) await removeStoragePrefix(MESSAGE_IMAGES_BUCKET, slug, errors)
     if (avatarPath) {
       // Many profiles share the default avatar: only remove a file nobody else uses.
